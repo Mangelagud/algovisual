@@ -3,7 +3,6 @@
  *
  * Cada función devuelve un array de pasos. Un paso tiene esta forma:
  * {
- *   line:      número de línea del pseudocódigo a resaltar,
  *   compare:   índice que se está comparando ahora (o null),
  *   mid:       índice del punto medio (solo binaria) (o null),
  *   lo, hi:    límites del rango activo (solo binaria),
@@ -13,21 +12,27 @@
  *   comparisons: número acumulado de comparaciones realizadas,
  * }
  *
+ * Soporte de "huecos": el arreglo puede tener posiciones vacías representadas
+ * con `null` (p. ej. un arreglo creado a medio llenar). Esas posiciones se
+ * omiten en la búsqueda secuencial y se tratan como celdas sin valor en la
+ * binaria.
+ *
  * Separar la generación de pasos de la interfaz permite probar la lógica de
  * forma aislada y reutilizar el mismo motor de reproducción en toda la app.
  */
 
+const isEmpty = (v) => v === null || v === undefined;
+
 /**
  * Búsqueda secuencial (lineal).
  * Recorre el arreglo de izquierda a derecha comparando cada elemento.
- * No requiere que el arreglo esté ordenado.
+ * No requiere que el arreglo esté ordenado. Omite las posiciones vacías.
  */
 export function sequentialSearch(arr, target) {
   const steps = [];
   let comparisons = 0;
 
   steps.push({
-    line: 0,
     compare: null,
     found: null,
     discarded: [],
@@ -36,22 +41,31 @@ export function sequentialSearch(arr, target) {
   });
 
   for (let i = 0; i < arr.length; i++) {
+    if (isEmpty(arr[i])) {
+      steps.push({
+        compare: i,
+        found: null,
+        discarded: range(0, i - 1),
+        comparisons,
+        message: `Posición ${i} está vacía: la omitimos.`,
+      });
+      continue;
+    }
+
     comparisons++;
     steps.push({
-      line: 1,
       compare: i,
       found: null,
-      discarded: arr.slice(0, i).map((_, k) => k),
+      discarded: range(0, i - 1),
       comparisons,
       message: `Comparando posición ${i}: ¿${arr[i]} === ${target}?`,
     });
 
     if (arr[i] === target) {
       steps.push({
-        line: 2,
         compare: null,
         found: i,
-        discarded: arr.slice(0, i).map((_, k) => k),
+        discarded: range(0, i - 1),
         comparisons,
         message: `¡Encontrado! El valor ${target} está en la posición ${i}. Comparaciones: ${comparisons}.`,
       });
@@ -60,7 +74,6 @@ export function sequentialSearch(arr, target) {
   }
 
   steps.push({
-    line: 4,
     compare: null,
     found: null,
     discarded: arr.map((_, k) => k),
@@ -74,6 +87,7 @@ export function sequentialSearch(arr, target) {
  * Búsqueda binaria.
  * REQUIERE que el arreglo esté ordenado de forma ascendente.
  * En cada paso descarta la mitad del rango de búsqueda.
+ * Si el punto medio cae en una posición vacía, se trata como "no comparable".
  */
 export function binarySearch(arr, target) {
   const steps = [];
@@ -83,7 +97,6 @@ export function binarySearch(arr, target) {
   const discarded = new Set();
 
   steps.push({
-    line: 0,
     compare: null,
     mid: null,
     lo,
@@ -96,10 +109,26 @@ export function binarySearch(arr, target) {
 
   while (lo <= hi) {
     const mid = Math.floor((lo + hi) / 2);
-    comparisons++;
 
+    // Si el punto medio está vacío, lo descartamos y seguimos con la derecha.
+    if (isEmpty(arr[mid])) {
+      discarded.add(mid);
+      lo = mid + 1;
+      steps.push({
+        compare: null,
+        mid: null,
+        lo,
+        hi,
+        found: null,
+        discarded: [...discarded],
+        comparisons,
+        message: `Posición ${mid} está vacía: la descartamos. Nuevo rango: [${lo}, ${hi}].`,
+      });
+      continue;
+    }
+
+    comparisons++;
     steps.push({
-      line: 2,
       compare: null,
       mid,
       lo,
@@ -112,7 +141,6 @@ export function binarySearch(arr, target) {
 
     if (arr[mid] === target) {
       steps.push({
-        line: 3,
         compare: null,
         mid,
         lo,
@@ -126,11 +154,9 @@ export function binarySearch(arr, target) {
     }
 
     if (arr[mid] < target) {
-      // Descartar mitad izquierda (incluyendo mid).
       for (let k = lo; k <= mid; k++) discarded.add(k);
       lo = mid + 1;
       steps.push({
-        line: 4,
         compare: null,
         mid: null,
         lo,
@@ -141,11 +167,9 @@ export function binarySearch(arr, target) {
         message: `${arr[mid]} < ${target}: descartamos la mitad izquierda. Nuevo rango: [${lo}, ${hi}].`,
       });
     } else {
-      // Descartar mitad derecha (incluyendo mid).
       for (let k = mid; k <= hi; k++) discarded.add(k);
       hi = mid - 1;
       steps.push({
-        line: 6,
         compare: null,
         mid: null,
         lo,
@@ -159,7 +183,6 @@ export function binarySearch(arr, target) {
   }
 
   steps.push({
-    line: 8,
     compare: null,
     mid: null,
     lo,
@@ -172,24 +195,9 @@ export function binarySearch(arr, target) {
   return steps;
 }
 
-export const PSEUDOCODE = {
-  sequential: [
-    "function secuencial(A, x):",
-    "  para i = 0 hasta n-1:",
-    "    si A[i] == x:",
-    "      devolver i",
-    "  devolver -1   // no encontrado",
-  ],
-  binary: [
-    "function binaria(A, x):   // A ordenado",
-    "  lo = 0;  hi = n-1",
-    "  mientras lo <= hi:",
-    "    mid = (lo + hi) / 2",
-    "    si A[mid] == x: devolver mid",
-    "    si A[mid] < x:",
-    "      lo = mid + 1",
-    "    si no:",
-    "      hi = mid - 1",
-    "  devolver -1   // no encontrado",
-  ],
-};
+// Devuelve los índices [a, b] inclusive (vacío si a > b).
+function range(a, b) {
+  const out = [];
+  for (let k = a; k <= b; k++) out.push(k);
+  return out;
+}
