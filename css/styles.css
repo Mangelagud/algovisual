@@ -345,6 +345,7 @@ label { color: var(--text-dim); font-size: 0.85rem; }
 .tree-node.internal circle { fill: #141b29; stroke-dasharray: 3 3; }
 .tree-node.visiting circle { stroke: var(--compare); fill: rgba(255,176,32,0.18); }
 .tree-node.found circle { stroke: var(--found); fill: rgba(55,208,138,0.2); }
+.tree-node.deleting circle { stroke: var(--bad); fill: rgba(255,92,108,0.25); }
 .tree-node.path circle { stroke: var(--accent); }
 .tree-node text {
   fill: var(--text);

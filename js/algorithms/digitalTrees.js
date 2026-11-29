@@ -150,9 +150,28 @@ export function trieInsertSteps(root, key, width, fmt = (x) => String(x)) {
         });
         return { steps, result: { duplicate: true } };
       }
+      const existing = node.key;
+      const eBin = toBinary(existing, width);
       steps.push({
         nodeId: node.id, found: false, path: [...path],
-        message: `Hoja ocupada por ${fmt(node.key)}. Colisión de prefijo: creamos nodos internos hasta que los bits de ${K} y ${fmt(node.key)} difieran.`,
+        message: `Hoja ocupada por ${fmt(existing)} (${eBin}). Colisión de prefijo con ${K} (${bin}): comparamos sus bits a partir del nivel ${level}.`,
+      });
+      // Animar la creación de internos mientras los bits coinciden.
+      let lv = level;
+      while (bitAt(existing, lv, width) === bitAt(key, lv, width)) {
+        const b = bitAt(key, lv, width);
+        steps.push({
+          nodeId: node.id, bitIndex: lv, bitValue: b, found: false, path: [...path],
+          message: `Bit ${lv}: ${fmt(existing)} y ${K} coinciden (${b}). Creamos un nodo interno y bajamos ${b === 0 ? "a la izquierda" : "a la derecha"}.`,
+        });
+        lv++;
+      }
+      // Bits divergen: se colocan las dos hojas.
+      const bE = bitAt(existing, lv, width);
+      const bK = bitAt(key, lv, width);
+      steps.push({
+        nodeId: node.id, bitIndex: lv, bitValue: bK, found: false, path: [...path],
+        message: `Bit ${lv}: difieren (${fmt(existing)}=${bE}, ${K}=${bK}). ${fmt(existing)} va ${bE === 0 ? "a la izquierda" : "a la derecha"} y ${K} ${bK === 0 ? "a la izquierda" : "a la derecha"}.`,
       });
       return { steps, result: { splitAtId: node.id, existingKey: node.key, startLevel: level } };
     }
@@ -292,4 +311,134 @@ export function countKeys(root) {
 export function height(root) {
   if (!root) return 0;
   return 1 + Math.max(height(root.left), height(root.right));
+}
+
+// ---------- Recolección de claves (para reinsertar al borrar en DST) ----------
+
+// Devuelve las claves en orden de recorrido (DST: preorden de nodos con key).
+export function collectKeys(root) {
+  const out = [];
+  (function walk(n) {
+    if (!n) return;
+    if (n.key !== null && n.key !== undefined) out.push(n.key);
+    walk(n.left);
+    walk(n.right);
+  })(root);
+  return out;
+}
+
+// ---------- Borrado DST ----------
+// Estrategia: localizar la clave; al borrarla, se reconstruye reinsertando
+// todas las claves restantes preservando la estructura digital. Esto reorganiza
+// correctamente incluso si se borra la raíz.
+
+export function dstDeleteSteps(root, key, width, fmt = (x) => String(x)) {
+  const steps = [];
+  const bin = toBinary(key, width);
+  const K = fmt(key);
+  let node = root;
+  let level = 0;
+  const path = [];
+
+  if (!root) {
+    steps.push({ nodeId: null, found: false, message: `El árbol está vacío: nada que eliminar.` });
+    return { steps, result: { found: false } };
+  }
+
+  while (node) {
+    path.push(node.id);
+    if (node.key === key) {
+      steps.push({
+        nodeId: node.id, found: true, deleting: node.id, path: [...path],
+        message: `Encontrado ${K}. Lo eliminamos y se reinsertan las claves de su subárbol para conservar la estructura.`,
+      });
+      return { steps, result: { found: true, deleteKey: key } };
+    }
+    const b = bitAt(key, level, width);
+    steps.push({
+      nodeId: node.id, bitIndex: level, bitValue: b, found: false, path: [...path],
+      message: `Nodo ${fmt(node.key)}: no coincide. Bit ${level} de ${bin} es ${b} → ${b === 0 ? "izquierda" : "derecha"}.`,
+    });
+    node = b === 0 ? node.left : node.right;
+    level++;
+  }
+  steps.push({ nodeId: null, found: false, path: [...path], message: `${K} no está en el árbol: nada que eliminar.` });
+  return { steps, result: { found: false } };
+}
+
+// Reconstruye el DST sin `key`: recolecta todas las claves, quita la borrada y
+// reinserta en orden. Devuelve la nueva raíz.
+export function dstDelete(root, key, width) {
+  const keys = collectKeys(root).filter((k) => k !== key);
+  let fresh = null;
+  for (const k of keys) fresh = dstInsert(fresh, k, width);
+  return fresh;
+}
+
+// ---------- Borrado Trie ----------
+// Se localiza la hoja; al quitarla, se colapsan los nodos internos que queden
+// con un solo hijo (o sin hijos) para mantener el trie compacto.
+
+export function trieDeleteSteps(root, key, width, fmt = (x) => String(x)) {
+  const steps = [];
+  const bin = toBinary(key, width);
+  const K = fmt(key);
+  let node = root;
+  let level = 0;
+  const path = [];
+
+  if (!root) {
+    steps.push({ nodeId: null, found: false, message: `El árbol está vacío: nada que eliminar.` });
+    return { steps, result: { found: false } };
+  }
+
+  while (node) {
+    path.push(node.id);
+    if (node.key !== null && node.key !== undefined) {
+      if (node.key === key) {
+        steps.push({
+          nodeId: node.id, found: true, deleting: node.id, path: [...path],
+          message: `Encontrada la hoja ${K}. La eliminamos y colapsamos los nodos internos que queden con un solo hijo.`,
+        });
+        return { steps, result: { found: true, deleteKey: key } };
+      }
+      steps.push({
+        nodeId: node.id, found: false, path: [...path],
+        message: `Hoja con ${fmt(node.key)} ≠ ${K}: no está en el árbol.`,
+      });
+      return { steps, result: { found: false } };
+    }
+    const b = bitAt(key, level, width);
+    steps.push({
+      nodeId: node.id, bitIndex: level, bitValue: b, found: false, path: [...path],
+      message: `Nodo interno: bit ${level} de ${bin} es ${b} → ${b === 0 ? "izquierda" : "derecha"}.`,
+    });
+    node = b === 0 ? node.left : node.right;
+    level++;
+  }
+  steps.push({ nodeId: null, found: false, path: [...path], message: `${K} no está en el árbol: nada que eliminar.` });
+  return { steps, result: { found: false } };
+}
+
+// Quita la hoja `key` del trie y colapsa internos de un solo hijo.
+export function trieDelete(root, key, width) {
+  function prune(node) {
+    if (!node) return null;
+    // Hoja.
+    if (node.key !== null && node.key !== undefined) {
+      return node.key === key ? null : node;
+    }
+    // Interno: podar hijos.
+    node.left = prune(node.left);
+    node.right = prune(node.right);
+    // Colapsar: si quedó sin hijos, desaparece; si quedó con un único hijo que
+    // es una HOJA, se sustituye por esa hoja (trie compacto).
+    if (!node.left && !node.right) return null;
+    const onlyChild = !node.left ? node.right : !node.right ? node.left : null;
+    if (onlyChild && onlyChild.key !== null && onlyChild.key !== undefined) {
+      return onlyChild;
+    }
+    return node;
+  }
+  return prune(root);
 }

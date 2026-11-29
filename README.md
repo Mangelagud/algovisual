@@ -90,8 +90,14 @@ universitarios.
   - **Árbol de búsqueda digital (DST)**: cada nodo almacena una clave.
   - **Trie por residuos** (radix binario): las claves viven solo en las hojas;
     los nodos internos solo ramifican por bits.
-- Insertar, buscar e insertar aleatoria, con animación paso a paso del descenso
-  por el árbol y el binario de la clave resaltando el bit usado en cada nivel.
+- Las claves son letras **A–Z numeradas 1 a 26** (A=1 … Z=26, 5 bits).
+- Insertar, buscar, **eliminar** e insertar aleatoria, con animación paso a paso
+  del descenso por el árbol y el binario de la clave resaltando el bit usado.
+- En el trie, la **colisión de prefijo** se anima bit por bit: se ve cómo se
+  crean los nodos internos mientras los bits coinciden y dónde divergen.
+- El **borrado reorganiza** el árbol: en el DST se reinsertan las claves del
+  subárbol afectado (incluso al borrar la raíz); en el trie se colapsan los
+  nodos internos que quedan con un solo hijo.
 - Visualización del árbol en SVG, estadísticas (claves, altura) y no se permiten
   claves repetidas.
 

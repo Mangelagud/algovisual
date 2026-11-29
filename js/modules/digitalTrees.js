@@ -11,9 +11,13 @@ import {
   dstInsertSteps,
   dstSearchSteps,
   dstInsert,
+  dstDeleteSteps,
+  dstDelete,
   trieInsertSteps,
   trieSearchSteps,
   trieInsert,
+  trieDeleteSteps,
+  trieDelete,
   countKeys,
   height,
   toBinary,
@@ -58,6 +62,7 @@ export function renderDigitalTrees(container) {
         </label>
         <button class="btn" id="insert">Insertar</button>
         <button class="btn secondary" id="search">Buscar</button>
+        <button class="btn secondary" id="delete">🗑 Eliminar</button>
         <button class="btn secondary" id="random">Insertar aleatoria</button>
       </div>
 
@@ -113,6 +118,7 @@ export function renderDigitalTrees(container) {
     keyInput: container.querySelector("#key-input"),
     insert: container.querySelector("#insert"),
     search: container.querySelector("#search"),
+    delete: container.querySelector("#delete"),
     random: container.querySelector("#random"),
     detail: container.querySelector("#detail"),
     viz: container.querySelector("#tree-viz"),
@@ -178,7 +184,8 @@ export function renderDigitalTrees(container) {
         const internal = n.key === null || n.key === undefined;
         let cls = "tree-node" + (internal ? " internal" : "");
         if (step) {
-          if (step.found && step.nodeId === n.id) cls += " found";
+          if (step.deleting === n.id) cls += " deleting";
+          else if (step.found && step.nodeId === n.id) cls += " found";
           else if (step.nodeId === n.id) cls += " visiting";
           else if (pathSet.has(n.id)) cls += " path";
         }
@@ -349,6 +356,29 @@ export function renderDigitalTrees(container) {
     startAnimation();
   }
 
+  function doDelete(key) {
+    currentKey = key;
+    const r =
+      kind === "dst"
+        ? dstDeleteSteps(root, key, keyBits, codeToLetter)
+        : trieDeleteSteps(root, key, keyBits, codeToLetter);
+    steps = r.steps;
+    onDone = () => {
+      if (!r.result.found) {
+        el.status.textContent = `La letra ${codeToLetter(key)} no está: nada que eliminar.`;
+        return;
+      }
+      root =
+        kind === "dst"
+          ? dstDelete(root, key, keyBits)
+          : trieDelete(root, key, keyBits);
+      el.status.textContent = `Se eliminó ${codeToLetter(key)} y el árbol se reorganizó.`;
+      renderStats();
+      renderTree(null);
+    };
+    startAnimation();
+  }
+
   function startAnimation() {
     player.load(steps);
     focusTitle();
@@ -389,6 +419,10 @@ export function renderDigitalTrees(container) {
   el.search.addEventListener("click", () => {
     const k = readKey();
     if (k !== null) doSearch(k);
+  });
+  el.delete.addEventListener("click", () => {
+    const k = readKey();
+    if (k !== null) doDelete(k);
   });
   el.keyInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
