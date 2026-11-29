@@ -72,13 +72,13 @@ export function renderHashing(container) {
           </select>
         </label>
         <label>Tamaño tabla (M):
-          <input class="input" id="m-input" type="number" min="2" max="40" style="width:80px" value="11" />
+          <input class="input" id="m-input" type="number" min="2" max="500" style="width:80px" value="11" />
         </label>
         <label>Dígitos de clave:
           <input class="input" id="key-size-input" type="number" min="1" max="9" style="width:70px" value="2" />
         </label>
         <label id="cap-label" style="display:none;">Capacidad sub-arreglo:
-          <input class="input" id="cap-input" type="number" min="1" max="8" style="width:70px" value="4" />
+          <input class="input" id="cap-input" type="number" min="1" max="20" style="width:70px" value="4" />
         </label>
         <button class="btn secondary" id="rebuild">Reiniciar tabla</button>
       </div>
@@ -92,11 +92,11 @@ export function renderHashing(container) {
             <option value="partial">Parcial (2,3,4,6,8…)</option>
           </select>
         </label>
-        <label>Expandir si α ≥
-          <input class="input" id="dyn-expand" type="number" min="1" max="99" style="width:70px" value="75" />%
+        <label>Expandir si (elem/M·cap) ≥
+          <input class="input" id="dyn-expand" type="number" min="1" max="99" style="width:80px" value="75" />%
         </label>
-        <label>Reducir si α ≤
-          <input class="input" id="dyn-reduce" type="number" min="1" max="99" style="width:70px" value="25" />%
+        <label>Reducir si (elem/M) &lt;
+          <input class="input" id="dyn-reduce" type="number" min="1" max="800" style="width:80px" value="25" />%
         </label>
       </div>
       <p class="hint" id="dyn-hint" style="display:none;"></p>
@@ -214,7 +214,7 @@ export function renderHashing(container) {
     // Cubetas con contenido.
     for (let i = 0; i < M; i++) {
       const has =
-        strategy === "chaining"
+        strategy === "chaining" || strategy === "nested"
           ? buckets[i] && buckets[i].length
           : buckets[i] !== null && buckets[i] !== undefined;
       if (has) keep.add(i);
@@ -330,19 +330,31 @@ export function renderHashing(container) {
   }
 
   // Render de arreglos anidados en COLUMNAS verticales.
-  // Cada cubeta es una columna: índice arriba, ranuras 0..cap-1 apiladas hacia
-  // abajo, y debajo (separado) la zona de desborde que crece hacia abajo.
+  // - Columna de ETIQUETAS a la izquierda: numera cada fila (ranura 0..cap-1 y
+  //   las filas de desborde).
+  // - Una columna por cubeta (índice de cubeta arriba).
+  // - Compresión HORIZONTAL (muchas cubetas) via visibleIndices y VERTICAL
+  //   (muchas filas) via visibleRows: se muestran las primeras, las últimas y
+  //   las implicadas en la operación; el resto se colapsa con ⋮ / ⋯.
+  const UMBRAL_FILAS = 30;
+
   function renderNestedColumns(step, src) {
     const grid = document.createElement("div");
     grid.className = "nested-grid";
 
-    // Máximo de elementos en desborde entre todas las cubetas visibles.
-    const idxs = visibleIndices(step).filter((t) => t !== "gap");
+    const colTokens = visibleIndices(step);
+    const bucketIdxs = colTokens.filter((t) => t !== "gap");
+
+    // Nº total de filas = capacidad + mayor desborde entre cubetas visibles.
     let maxOverflow = 0;
-    for (const i of idxs) {
-      const len = (src[i] || []).length;
-      if (len - nestedCap > maxOverflow) maxOverflow = len - nestedCap;
+    for (const i of bucketIdxs) {
+      const extra = (src[i] || []).length - nestedCap;
+      if (extra > maxOverflow) maxOverflow = extra;
     }
+    const totalRows = nestedCap + maxOverflow;
+
+    // Qué filas se dibujan (compresión vertical).
+    const rowTokens = visibleRows(totalRows, step);
 
     const highlight = (i, slot, span) => {
       if (step && step.deleting === i && step.chainPos === slot) span.classList.add("deleting");
@@ -351,7 +363,28 @@ export function renderHashing(container) {
       else if (step && step.probe === i && typeof step.chainPos === "number" && slot < step.chainPos) span.classList.add("dim");
     };
 
-    for (const tok of visibleIndices(step)) {
+    // --- Columna de etiquetas de fila (izquierda) ---
+    const labelCol = document.createElement("div");
+    labelCol.className = "nested-col nested-label-col";
+    const lblHead = document.createElement("div");
+    lblHead.className = "nested-head";
+    lblHead.textContent = "fila";
+    lblHead.title = "Número de fila (ranura)";
+    labelCol.appendChild(lblHead);
+    for (const r of rowTokens) {
+      const lbl = document.createElement("span");
+      lbl.className = "hash-key slot row-label";
+      if (r === "vgap") lbl.textContent = "⋮";
+      else {
+        lbl.textContent = r;
+        if (r >= nestedCap) lbl.classList.add("row-label-overflow");
+      }
+      labelCol.appendChild(lbl);
+    }
+    grid.appendChild(labelCol);
+
+    // --- Una columna por cubeta ---
+    for (const tok of colTokens) {
       const col = document.createElement("div");
       col.className = "nested-col";
 
@@ -366,7 +399,6 @@ export function renderHashing(container) {
       col.dataset.index = i;
       const content = src[i] || [];
 
-      // Encabezado: índice de cubeta.
       const head = document.createElement("div");
       head.className = "nested-head";
       head.textContent = i;
@@ -379,47 +411,56 @@ export function renderHashing(container) {
       }
       col.appendChild(head);
 
-      // Ranuras fijas 0..cap-1 (apiladas hacia abajo).
-      for (let slot = 0; slot < nestedCap; slot++) {
-        const filled = slot < content.length;
+      for (const r of rowTokens) {
         const cell = document.createElement("span");
         cell.className = "hash-key slot";
-        if (!filled) {
+        if (r === "vgap") {
           cell.classList.add("slot-empty");
-          cell.textContent = "·";
-        } else {
+          cell.textContent = "⋮";
+          col.appendChild(cell);
+          continue;
+        }
+        const slot = r;
+        const isOverflow = slot >= nestedCap;
+        if (slot < content.length) {
+          if (isOverflow) cell.classList.add("overflow");
           highlight(i, slot, cell);
           cell.textContent = formatKey(content[slot]);
+        } else {
+          cell.classList.add("slot-empty");
+          if (isOverflow) cell.classList.add("overflow-placeholder");
+          cell.textContent = isOverflow ? "" : "·";
         }
         col.appendChild(cell);
-      }
-
-      // Separador + zona de desborde (hacia abajo). Reservamos el alto máximo
-      // para que todas las columnas queden alineadas.
-      if (maxOverflow > 0) {
-        const sep = document.createElement("div");
-        sep.className = "overflow-sep-v";
-        sep.textContent = "↓";
-        col.appendChild(sep);
-        for (let k = 0; k < maxOverflow; k++) {
-          const slot = nestedCap + k;
-          const cell = document.createElement("span");
-          cell.className = "hash-key slot";
-          if (slot < content.length) {
-            cell.classList.add("overflow");
-            highlight(i, slot, cell);
-            cell.textContent = formatKey(content[slot]);
-          } else {
-            cell.classList.add("slot-empty", "overflow-placeholder");
-            cell.textContent = "";
-          }
-          col.appendChild(cell);
-        }
       }
 
       grid.appendChild(col);
     }
     el.table.appendChild(grid);
+  }
+
+  // Devuelve la lista de filas a dibujar (números o "vgap") con compresión.
+  function visibleRows(totalRows, step) {
+    if (totalRows <= UMBRAL_FILAS) {
+      return Array.from({ length: totalRows }, (_, r) => r);
+    }
+    const keep = new Set([0, 1, nestedCap - 1, nestedCap, totalRows - 2, totalRows - 1]);
+    // Fila implicada en la operación actual (+ vecinas).
+    if (step && typeof step.chainPos === "number") {
+      const c = step.chainPos;
+      [c - 1, c, c + 1].forEach((r) => {
+        if (r >= 0 && r < totalRows) keep.add(r);
+      });
+    }
+    const sorted = [...keep].filter((r) => r >= 0 && r < totalRows).sort((a, b) => a - b);
+    const out = [];
+    let prev = -1;
+    for (const r of sorted) {
+      if (r > prev + 1) out.push("vgap");
+      out.push(r);
+      prev = r;
+    }
+    return out;
   }
 
   // Enfoca (hace scroll a) la cubeta implicada en el paso actual.
@@ -558,15 +599,27 @@ export function renderHashing(container) {
 
   // --- Rehashing dinámico (solo arreglos anidados) ---
 
-  // Valida los umbrales. Devuelve mensaje de error o null si están OK.
+  // Valida los umbrales. Devuelve { error, warning }.
+  //  - Expansión mide elementos/(M·cap) -> 1..99%.
+  //  - Reducción mide elementos/M -> puede superar 100% (con overflow), hasta 800%.
+  // Ya no se exige reducción < expansión (miden cosas distintas). Solo avisamos
+  // si la combinación puede provocar oscilación (expandir y de inmediato reducir).
   function validateThresholds(expPct, redPct) {
     if (Number.isNaN(expPct) || Number.isNaN(redPct))
-      return "Los umbrales deben ser números.";
-    if (expPct < 1 || expPct > 99 || redPct < 1 || redPct > 99)
-      return "Los umbrales deben estar entre 1% y 99%.";
-    if (redPct >= expPct)
-      return `El umbral de reducción (${redPct}%) debe ser menor que el de expansión (${expPct}%); si no, la tabla oscilaría sin parar.`;
-    return null;
+      return { error: "Los umbrales deben ser números." };
+    if (expPct < 1 || expPct > 99)
+      return { error: "El umbral de expansión debe estar entre 1% y 99%." };
+    if (redPct < 1 || redPct > 800)
+      return { error: "El umbral de reducción debe estar entre 1% y 800%." };
+    // Riesgo de oscilación: justo tras expandir, la densidad de reducción podría
+    // seguir por debajo del umbral y volver a reducir. Densidad de reducción
+    // tras expandir ≈ (expansión·cap). Si el umbral de reducción supera eso,
+    // podría oscilar. Es solo un aviso, no un bloqueo.
+    const warning =
+      redPct / 100 > (expPct / 100) * nestedCap
+        ? `El umbral de reducción (${redPct}%) es alto frente a la expansión; la tabla podría expandir y reducir en cadena.`
+        : null;
+    return { warning };
   }
 
   // Densidades (definidas por el usuario):
@@ -793,8 +846,8 @@ export function renderHashing(container) {
   // --- Reconstruir la tabla (al cambiar M, estrategia, etc.) ---
   function rebuild() {
     const m = parseInt(el.mInput.value, 10);
-    if (Number.isNaN(m) || m < 2 || m > 40) {
-      el.status.textContent = "El tamaño de la tabla (M) debe estar entre 2 y 40.";
+    if (Number.isNaN(m) || m < 2 || m > 500) {
+      el.status.textContent = "El tamaño de la tabla (M) debe estar entre 2 y 500.";
       return;
     }
     const k = parseInt(el.keySizeInput.value, 10);
@@ -803,8 +856,8 @@ export function renderHashing(container) {
       return;
     }
     const cap = parseInt(el.capInput.value, 10);
-    if (el.strategy.value === "nested" && (Number.isNaN(cap) || cap < 1 || cap > 8)) {
-      el.status.textContent = "La capacidad del sub-arreglo debe estar entre 1 y 8.";
+    if (el.strategy.value === "nested" && (Number.isNaN(cap) || cap < 1 || cap > 20)) {
+      el.status.textContent = "La capacidad del sub-arreglo debe estar entre 1 y 20.";
       return;
     }
     // Si el redimensionamiento está activo, validar umbrales y que M esté en
@@ -813,9 +866,9 @@ export function renderHashing(container) {
     if (wantDyn) {
       const expPct = parseInt(el.dynExpand.value, 10);
       const redPct = parseInt(el.dynReduce.value, 10);
-      const errT = validateThresholds(expPct, redPct);
-      if (errT) {
-        el.status.textContent = `⚠ ${errT}`;
+      const v = validateThresholds(expPct, redPct);
+      if (v.error) {
+        el.status.textContent = `⚠ ${v.error}`;
         return;
       }
       dynExpand = expPct / 100;
@@ -870,11 +923,17 @@ export function renderHashing(container) {
     const seq = sizeSequence(base, mode).slice(0, 7).join(", ");
     const expPct = parseInt(el.dynExpand.value, 10);
     const redPct = parseInt(el.dynReduce.value, 10);
-    const errT = validateThresholds(expPct, redPct);
-    el.dynHint.innerHTML = errT
-      ? `⚠ ${errT}`
-      : `Secuencia de tamaños (${mode}) desde ${base}: ${seq}… · se reajusta al cruzar los umbrales.`;
-    el.dynHint.style.color = errT ? "var(--bad)" : "var(--text-dim)";
+    const v = validateThresholds(expPct, redPct);
+    if (v.error) {
+      el.dynHint.innerHTML = `⚠ ${v.error}`;
+      el.dynHint.style.color = "var(--bad)";
+    } else if (v.warning) {
+      el.dynHint.innerHTML = `⚠ ${v.warning}`;
+      el.dynHint.style.color = "var(--warn)";
+    } else {
+      el.dynHint.innerHTML = `Secuencia de tamaños (${mode}) desde ${base}: ${seq}… · se reajusta al cruzar los umbrales.`;
+      el.dynHint.style.color = "var(--text-dim)";
+    }
   }
 
   // --- Eventos ---

@@ -53,11 +53,15 @@ universitarios.
     ≥ umbral de expansión.
   - Densidad de **reducción** = elementos / M; reduce cuando es < umbral de
     reducción.
-  - Los umbrales son configurables y se validan (reducción < expansión, ambos
-    1–99%). Un panel muestra ambas densidades en fracción y decimal e indica si
-    cumplen su condición.
+  - El umbral de expansión va de 1–99%; el de reducción puede superar el 100%
+    (hasta 800%), porque la densidad elementos/M crece con el desborde. Se avisa
+    (sin bloquear) si la combinación puede provocar oscilación. Un panel muestra
+    ambas densidades en fracción y decimal e indica si cumplen su condición.
 - La rejilla anidada se dibuja en **columnas verticales**: cada cubeta apila sus
-  datos de arriba hacia abajo y la zona de desborde continúa hacia abajo.
+  datos de arriba hacia abajo y la zona de desborde continúa hacia abajo. Una
+  columna de etiquetas a la izquierda numera cada fila. Para tablas grandes, las
+  columnas (muchas cubetas) y las filas (mucha capacidad/desborde) se
+  **simplifican** mostrando las primeras, las últimas y las de la operación.
 - **Panel comparativo** de estrategias: complejidad teórica (promedio y peor
   caso) junto a los accesos promedio y peor caso medidos en la tabla actual.
 - Animación paso a paso del sondeo y de las colisiones, con el detalle del
