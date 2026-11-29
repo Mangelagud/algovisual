@@ -1,0 +1,291 @@
+/**
+ * digitalTrees.js — Árboles digitales que generan "pasos" para visualizar.
+ *
+ * Se implementan dos estructuras que ramifican según los BITS de la clave,
+ * leídos de más significativo (MSB) a menos significativo:
+ *
+ *  1. DST (Digital Search Tree / árbol de búsqueda digital):
+ *     cada nodo ALMACENA una clave. Al insertar, se compara con el nodo actual;
+ *     si no coincide, se baja a la izquierda (bit 0) o derecha (bit 1) según el
+ *     bit correspondiente al nivel, y el bit avanza en cada nivel.
+ *
+ *  2. Trie por residuos (Radix / trie binario):
+ *     las claves viven SOLO en las hojas. Los nodos internos solo ramifican por
+ *     bits. Al insertar, se desciende por bits hasta encontrar un hueco; si hay
+ *     colisión con una hoja, se crean nodos internos hasta que los bits difieran.
+ *
+ * Representación del árbol (para ambas, árbol binario):
+ *   node = { key: number|null, bit: number, left: node|null, right: node|null, id }
+ *   - DST: `key` es la clave almacenada en ese nodo.
+ *   - Trie: nodos internos tienen key=null; las hojas tienen key.
+ *
+ * Un "paso" describe qué nodo resaltar y el bit evaluado:
+ *   { nodeId, bitIndex, bitValue, action, found, message }
+ */
+
+// Devuelve el bit en la posición `pos` (0 = MSB) de `key` con `width` bits.
+export function bitAt(key, pos, width) {
+  const shift = width - 1 - pos;
+  return (key >> shift) & 1;
+}
+
+// Representación binaria de la clave con ancho fijo.
+export function toBinary(key, width) {
+  return (key >>> 0).toString(2).padStart(width, "0");
+}
+
+let idCounter = 0;
+const newId = () => ++idCounter;
+
+// ---------- DST: Árbol de búsqueda digital ----------
+
+export function dstInsertSteps(root, key, width) {
+  const steps = [];
+  const bin = toBinary(key, width);
+
+  if (!root) {
+    steps.push({
+      nodeId: null, bitIndex: null, bitValue: null, found: false,
+      message: `Insertar ${key} (${bin}): el árbol está vacío. ${key} será la raíz.`,
+    });
+    return { steps, result: { makeRoot: true } };
+  }
+
+  let node = root;
+  let level = 0;
+  const path = [];
+  while (true) {
+    path.push(node.id);
+    if (node.key === key) {
+      steps.push({
+        nodeId: node.id, bitIndex: null, bitValue: null, found: true, path: [...path],
+        message: `${key} ya está en el árbol (nodo ${node.key}): no se permiten claves repetidas.`,
+      });
+      return { steps, result: { duplicate: true } };
+    }
+    const b = bitAt(key, level, width);
+    steps.push({
+      nodeId: node.id, bitIndex: level, bitValue: b, found: false, path: [...path],
+      message: `Nodo ${node.key}: no coincide. Bit ${level} de ${bin} es ${b} → ${b === 0 ? "izquierda" : "derecha"}.`,
+    });
+    const dir = b === 0 ? "left" : "right";
+    if (!node[dir]) {
+      steps.push({
+        nodeId: node.id, bitIndex: level, bitValue: b, found: false, path: [...path],
+        message: `${dir === "left" ? "Izquierda" : "Derecha"} libre: colocamos ${key} como hijo ${b === 0 ? "izquierdo" : "derecho"} del nodo ${node.key}.`,
+      });
+      return { steps, result: { parentId: node.id, dir, level } };
+    }
+    node = node[dir];
+    level++;
+  }
+}
+
+export function dstSearchSteps(root, key, width) {
+  const steps = [];
+  const bin = toBinary(key, width);
+  let node = root;
+  let level = 0;
+  const path = [];
+
+  if (!root) {
+    steps.push({ nodeId: null, found: false, message: `El árbol está vacío: ${key} no está.` });
+    return { steps, result: { found: false } };
+  }
+
+  while (node) {
+    path.push(node.id);
+    if (node.key === key) {
+      steps.push({
+        nodeId: node.id, bitIndex: null, bitValue: null, found: true, path: [...path],
+        message: `¡Encontrado! ${key} está en el árbol (nivel ${level}).`,
+      });
+      return { steps, result: { found: true, nodeId: node.id } };
+    }
+    const b = bitAt(key, level, width);
+    steps.push({
+      nodeId: node.id, bitIndex: level, bitValue: b, found: false, path: [...path],
+      message: `Nodo ${node.key}: no coincide. Bit ${level} de ${bin} es ${b} → ${b === 0 ? "izquierda" : "derecha"}.`,
+    });
+    node = b === 0 ? node.left : node.right;
+    level++;
+  }
+  steps.push({
+    nodeId: null, found: false, path: [...path],
+    message: `Llegamos a un enlace vacío: ${key} no está en el árbol.`,
+  });
+  return { steps, result: { found: false } };
+}
+
+// ---------- Trie por residuos (radix binario) ----------
+
+export function trieInsertSteps(root, key, width) {
+  const steps = [];
+  const bin = toBinary(key, width);
+
+  // Caso árbol vacío.
+  if (!root) {
+    steps.push({
+      nodeId: null, bitIndex: null, bitValue: null, found: false,
+      message: `Insertar ${key} (${bin}): árbol vacío. ${key} queda como hoja raíz.`,
+    });
+    return { steps, result: { makeLeafRoot: true } };
+  }
+
+  let node = root;
+  let level = 0;
+  const path = [];
+
+  while (true) {
+    path.push(node.id);
+    if (node.key !== null && node.key !== undefined) {
+      // Es una hoja. Si coincide, duplicado; si no, hay que dividir.
+      if (node.key === key) {
+        steps.push({
+          nodeId: node.id, found: true, path: [...path],
+          message: `${key} ya está en una hoja: no se permiten claves repetidas.`,
+        });
+        return { steps, result: { duplicate: true } };
+      }
+      steps.push({
+        nodeId: node.id, found: false, path: [...path],
+        message: `Hoja ocupada por ${node.key}. Colisión de prefijo: creamos nodos internos hasta que los bits de ${key} y ${node.key} difieran.`,
+      });
+      return { steps, result: { splitAtId: node.id, existingKey: node.key, startLevel: level } };
+    }
+    // Nodo interno: ramificar por el bit actual.
+    const b = bitAt(key, level, width);
+    steps.push({
+      nodeId: node.id, bitIndex: level, bitValue: b, found: false, path: [...path],
+      message: `Nodo interno: bit ${level} de ${bin} es ${b} → ${b === 0 ? "izquierda" : "derecha"}.`,
+    });
+    const dir = b === 0 ? "left" : "right";
+    if (!node[dir]) {
+      steps.push({
+        nodeId: node.id, bitIndex: level, bitValue: b, found: false, path: [...path],
+        message: `${dir === "left" ? "Izquierda" : "Derecha"} libre: colocamos ${key} como hoja.`,
+      });
+      return { steps, result: { parentId: node.id, dir } };
+    }
+    node = node[dir];
+    level++;
+  }
+}
+
+export function trieSearchSteps(root, key, width) {
+  const steps = [];
+  const bin = toBinary(key, width);
+  let node = root;
+  let level = 0;
+  const path = [];
+
+  if (!root) {
+    steps.push({ nodeId: null, found: false, message: `El árbol está vacío: ${key} no está.` });
+    return { steps, result: { found: false } };
+  }
+
+  while (node) {
+    path.push(node.id);
+    if (node.key !== null && node.key !== undefined) {
+      const match = node.key === key;
+      steps.push({
+        nodeId: node.id, found: match, path: [...path],
+        message: match
+          ? `¡Encontrado! ${key} está en una hoja (nivel ${level}).`
+          : `Hoja con ${node.key} ≠ ${key}: no está en el árbol.`,
+      });
+      return { steps, result: { found: match, nodeId: match ? node.id : null } };
+    }
+    const b = bitAt(key, level, width);
+    steps.push({
+      nodeId: node.id, bitIndex: level, bitValue: b, found: false, path: [...path],
+      message: `Nodo interno: bit ${level} de ${bin} es ${b} → ${b === 0 ? "izquierda" : "derecha"}.`,
+    });
+    node = b === 0 ? node.left : node.right;
+    level++;
+  }
+  steps.push({
+    nodeId: null, found: false, path: [...path],
+    message: `Enlace vacío: ${key} no está en el árbol.`,
+  });
+  return { steps, result: { found: false } };
+}
+
+// ---------- Aplicación real de las operaciones sobre el árbol ----------
+// (La UI las llama al terminar la animación.)
+
+export function makeNode(key, bit = null) {
+  return { id: newId(), key: key ?? null, bit, left: null, right: null };
+}
+
+// DST: inserta `key` descendiendo por bits y creándolo donde haya hueco.
+export function dstInsert(root, key, width) {
+  if (!root) return makeNode(key);
+  let node = root;
+  let level = 0;
+  while (true) {
+    if (node.key === key) return root; // duplicado
+    const b = bitAt(key, level, width);
+    const dir = b === 0 ? "left" : "right";
+    if (!node[dir]) {
+      node[dir] = makeNode(key);
+      return root;
+    }
+    node = node[dir];
+    level++;
+  }
+}
+
+// Trie: inserta `key` como hoja, dividiendo hojas en conflicto con nodos internos.
+export function trieInsert(root, key, width) {
+  if (!root) return makeNode(key);
+
+  function place(node, level) {
+    if (node.key !== null && node.key !== undefined) {
+      // Hoja existente: crear internos hasta que difieran los bits.
+      const existing = node.key;
+      if (existing === key) return node; // duplicado
+      const internal = makeNode(null);
+      let cur = internal;
+      let lv = level;
+      // Bajar creando internos mientras los bits coincidan.
+      while (bitAt(existing, lv, width) === bitAt(key, lv, width)) {
+        const b = bitAt(key, lv, width);
+        const child = makeNode(null);
+        cur[b === 0 ? "left" : "right"] = child;
+        cur = child;
+        lv++;
+      }
+      // Ahora difieren: colocar ambas hojas.
+      const bE = bitAt(existing, lv, width);
+      const bK = bitAt(key, lv, width);
+      cur[bE === 0 ? "left" : "right"] = makeNode(existing);
+      cur[bK === 0 ? "left" : "right"] = makeNode(key);
+      return internal;
+    }
+    // Nodo interno: descender/crear hoja.
+    const b = bitAt(key, level, width);
+    const dir = b === 0 ? "left" : "right";
+    if (!node[dir]) {
+      node[dir] = makeNode(key);
+    } else {
+      node[dir] = place(node[dir], level + 1);
+    }
+    return node;
+  }
+
+  return place(root, 0);
+}
+
+// Cuenta claves almacenadas (DST: todos los nodos con key; Trie: hojas).
+export function countKeys(root) {
+  if (!root) return 0;
+  const isLeafKey = root.key !== null && root.key !== undefined;
+  return (isLeafKey ? 1 : 0) + countKeys(root.left) + countKeys(root.right);
+}
+
+// Altura del árbol (nº de niveles).
+export function height(root) {
+  if (!root) return 0;
+  return 1 + Math.max(height(root.left), height(root.right));
+}

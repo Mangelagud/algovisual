@@ -8,11 +8,13 @@
 import { renderHome } from "./modules/home.js";
 import { renderSequentialBinary } from "./modules/sequentialBinary.js";
 import { renderHashing } from "./modules/hashing.js";
+import { renderDigitalTrees } from "./modules/digitalTrees.js";
 
 const modules = {
   home: renderHome,
   "sequential-binary": renderSequentialBinary,
   hashing: renderHashing,
+  "digital-trees": renderDigitalTrees,
 };
 
 const root = document.getElementById("app-root");

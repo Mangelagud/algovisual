@@ -22,8 +22,13 @@ export function renderHome(container) {
         </div>
         <div class="panel" style="margin:0;">
           <h3 style="margin-top:0;">Hashing y colisiones</h3>
-          <p>Tabla hash interactiva: funciones (módulo, cuadrado, truncamiento) y colisiones (encadenamiento o sondeo lineal).</p>
+          <p>Tabla hash interactiva: funciones (módulo, cuadrado, truncamiento, binaria) y colisiones (encadenamiento, sondeo lineal, arreglos anidados).</p>
           <button class="btn" data-goto="hashing">Abrir módulo →</button>
+        </div>
+        <div class="panel" style="margin:0;">
+          <h3 style="margin-top:0;">Árboles digitales</h3>
+          <p>Árbol de búsqueda digital (DST) y trie por residuos: inserción y búsqueda por los bits de la clave, paso a paso.</p>
+          <button class="btn" data-goto="digital-trees">Abrir módulo →</button>
         </div>
         <div class="panel" style="margin:0; opacity:0.6;">
           <h3 style="margin-top:0;">Grafos</h3>

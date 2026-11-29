@@ -323,3 +323,37 @@ label { color: var(--text-dim); font-size: 0.85rem; }
 .stat-row { display: flex; flex-wrap: wrap; gap: 1.25rem; margin: 0.5rem 0; font-size: 0.88rem; }
 .stat { color: var(--text-dim); }
 .stat strong { color: var(--text); font-family: var(--mono); }
+
+/* ---- Árboles digitales (SVG) ---- */
+.tree-viz {
+  width: 100%;
+  overflow: auto;
+  background: #0a0e17;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin: 1rem 0;
+}
+.tree-viz svg { display: block; margin: 0 auto; }
+.tree-edge { stroke: var(--border); stroke-width: 2; }
+.tree-edge-label { fill: var(--text-dim); font-family: var(--mono); font-size: 11px; }
+.tree-node circle {
+  fill: var(--surface-2);
+  stroke: var(--border);
+  stroke-width: 2;
+  transition: all 0.2s;
+}
+.tree-node.internal circle { fill: #141b29; stroke-dasharray: 3 3; }
+.tree-node.visiting circle { stroke: var(--compare); fill: rgba(255,176,32,0.18); }
+.tree-node.found circle { stroke: var(--found); fill: rgba(55,208,138,0.2); }
+.tree-node.path circle { stroke: var(--accent); }
+.tree-node text {
+  fill: var(--text);
+  font-family: var(--mono);
+  font-size: 13px;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.tree-node.internal text { fill: var(--text-dim); font-size: 10px; }
+.bit-string { font-family: var(--mono); letter-spacing: 2px; }
+.bit-string .bit-active { color: var(--compare); font-weight: 700; text-decoration: underline; }
+.bit-string .bit-used { color: var(--accent); }

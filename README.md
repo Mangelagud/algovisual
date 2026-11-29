@@ -10,7 +10,8 @@ universitarios.
 | --- | --- | --- |
 | 1. Búsqueda | Secuencial y binaria | ✅ Disponible |
 | 1. Búsqueda | Hashing y colisiones | ✅ Disponible |
-| 1. Búsqueda | Búsquedas por residuos, árboles digitales | ⏳ Planificado |
+| 1. Búsqueda | Árboles digitales (DST y trie por residuos) | ✅ Disponible |
+| 1. Búsqueda | Residuos múltiple, tablas de índices, métodos elementales | ⏳ Planificado |
 | 1. Búsqueda | Índices para archivos | ⏳ Planificado |
 | 2. Grafos | Definiciones, recorridos, representaciones | ⏳ Planificado |
 | 2. Grafos | Árboles de expansión (Prim, Kruskal) | ⏳ Planificado |
@@ -81,6 +82,18 @@ universitarios.
 - La lista de encadenamiento se muestra en horizontal y baja de fila al llenarse.
 - Estadísticas en vivo: número de elementos, factor de carga (α) y colisiones
   acumuladas.
+
+### Módulo de árboles digitales
+
+- Dos estructuras que ramifican por los **bits** de la clave (0 = izquierda,
+  1 = derecha), del bit más significativo al menos significativo:
+  - **Árbol de búsqueda digital (DST)**: cada nodo almacena una clave.
+  - **Trie por residuos** (radix binario): las claves viven solo en las hojas;
+    los nodos internos solo ramifican por bits.
+- Insertar, buscar e insertar aleatoria, con animación paso a paso del descenso
+  por el árbol y el binario de la clave resaltando el bit usado en cada nivel.
+- Visualización del árbol en SVG, estadísticas (claves, altura) y no se permiten
+  claves repetidas.
 
 ## Cómo ejecutarlo
 
