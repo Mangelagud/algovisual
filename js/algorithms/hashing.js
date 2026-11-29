@@ -304,8 +304,9 @@ export function deleteSteps(table, key, fn) {
     for (let j = 0; j < list.length; j++) {
       const match = list[j] === key;
       steps.push({
-        probe: home, home, placed: match ? home : null, chainPos: j,
-        collided: !match && j > 0,
+        probe: home, home, placed: null, chainPos: j,
+        collided: false,
+        deleting: match ? home : null, // rojo: nodo que se va a eliminar
         hashDetail: detail,
         message: match
           ? `Encontrado ${key} en la cubeta ${home}, posición ${j}. Lo eliminamos y los siguientes se corren.`
@@ -341,8 +342,10 @@ export function deleteSteps(table, key, fn) {
     }
     const match = val === key;
     steps.push({
-      probe: i, home, placed: match ? i : null, chainPos: null,
-      collided: !match && step > 0,
+      probe: i, home, placed: null, chainPos: null,
+      collided: false,
+      deleting: match ? i : null, // rojo: cubeta cuyo elemento se eliminará
+      snapshot: buckets.slice(), // estado original (el elemento aún presente)
       hashDetail: detail,
       message: match
         ? `Encontrado ${key} en la cubeta ${i}. Lo eliminamos.`
@@ -389,7 +392,8 @@ export function deleteSteps(table, key, fn) {
       sim[gap] = movingKey;
       sim[j] = null;
       steps.push({
-        probe: gap, home: h, placed: gap, chainPos: null, collided: true,
+        probe: gap, home: h, placed: gap, chainPos: null, collided: false,
+        snapshot: sim.slice(), // estado ya con el movimiento aplicado
         hashDetail: `rehash(${movingKey}): hogar ${h}`,
         message: `Reacomodo: ${movingKey} (hogar ${h}) sube de la cubeta ${j} a la ${gap} para ocupar el hueco.`,
       });

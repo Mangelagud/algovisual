@@ -187,8 +187,11 @@ export function renderHashing(container) {
   }
 
   // --- Render de la tabla para un paso dado (o null = estado actual) ---
+  // Si el paso trae un `snapshot` (p.ej. durante el reacomodo al eliminar),
+  // dibujamos ese estado en lugar del estado "real" actual.
   function renderTable(step) {
     el.table.innerHTML = "";
+    const src = (step && step.snapshot) ? step.snapshot : buckets;
     for (const tok of visibleIndices(step)) {
       if (tok === "gap") {
         const row = document.createElement("div");
@@ -212,13 +215,14 @@ export function renderHashing(container) {
 
       // Resaltado según el paso.
       if (step) {
-        if (step.placed === i) bucket.classList.add("placed");
+        if (step.deleting === i) bucket.classList.add("deleting");
+        else if (step.placed === i) bucket.classList.add("placed");
         else if (step.probe === i && step.collided) bucket.classList.add("collided");
         else if (step.probe === i) bucket.classList.add("probe");
         else if (step.home === i) bucket.classList.add("home");
       }
 
-      const content = strategy === "chaining" ? buckets[i] : bucketAsList(buckets[i]);
+      const content = strategy === "chaining" ? src[i] : bucketAsList(src[i]);
       if (!content || content.length === 0) {
         bucket.classList.add("empty");
         bucket.innerHTML = `<span class="hash-empty-label">vacía</span>`;
@@ -228,10 +232,13 @@ export function renderHashing(container) {
           keyEl.className = "hash-key";
           if (step && strategy === "chaining") {
             // Resaltado nodo por nodo en la cadena:
+            //  - rojo (deleting) el nodo que se va a eliminar,
             //  - verde (active) si es el nodo encontrado/colocado,
             //  - amarillo (comparing) el nodo que se está revisando ahora,
             //  - tenue (dim) los nodos ya revisados antes en este recorrido.
-            if (step.placed === i && step.chainPos === j) {
+            if (step.deleting === i && step.chainPos === j) {
+              keyEl.classList.add("deleting");
+            } else if (step.placed === i && step.chainPos === j) {
               keyEl.classList.add("active");
             } else if (step.probe === i && step.chainPos === j) {
               keyEl.classList.add("comparing");
@@ -239,8 +246,10 @@ export function renderHashing(container) {
               keyEl.classList.add("dim");
             }
           }
-          if (step && step.placed === i && step.chainPos === null && strategy === "linear")
-            keyEl.classList.add("active");
+          if (step && strategy === "linear") {
+            if (step.deleting === i) keyEl.classList.add("deleting");
+            else if (step.placed === i) keyEl.classList.add("active");
+          }
           keyEl.textContent = formatKey(k);
           bucket.appendChild(keyEl);
           if (strategy === "chaining" && j < content.length - 1) {
@@ -414,20 +423,24 @@ export function renderHashing(container) {
     steps = s;
     onDone = () => {
       if (!result.found) return;
-      // Aplicar las operaciones calculadas (quitar + reacomodar).
-      for (const op of result.ops) {
-        if (op.type === "chainRemove") {
-          buckets[op.home].splice(op.pos, 1);
-        } else if (op.type === "clear") {
-          buckets[op.index] = null;
-        } else if (op.type === "move") {
-          buckets[op.to] = op.key;
-          if (buckets[op.from] === op.key) buckets[op.from] = null;
+      // Durante la animación el elemento se vio en rojo y, con snapshots, el
+      // reacomodo. Aplicamos el estado final real tras una breve pausa.
+      const applyRemoval = () => {
+        for (const op of result.ops) {
+          if (op.type === "chainRemove") {
+            buckets[op.home].splice(op.pos, 1);
+          } else if (op.type === "clear") {
+            buckets[op.index] = null;
+          } else if (op.type === "move") {
+            buckets[op.to] = op.key;
+            if (buckets[op.from] === op.key) buckets[op.from] = null;
+          }
         }
-      }
-      count = Math.max(0, count - 1);
-      renderStats();
-      renderTable(null);
+        count = Math.max(0, count - 1);
+        renderStats();
+        renderTable(null);
+      };
+      setTimeout(applyRemoval, 150);
     };
     startAnimation();
   }

@@ -232,6 +232,7 @@ label { color: var(--text-dim); font-size: 0.85rem; }
 .hash-bucket.probe { border-color: var(--compare); background: rgba(255,176,32,0.12); }
 .hash-bucket.placed { border-color: var(--found); background: rgba(55,208,138,0.15); }
 .hash-bucket.collided { border-color: var(--bad); background: rgba(255,92,108,0.1); }
+.hash-bucket.deleting { border-color: var(--bad); background: rgba(255,92,108,0.18); }
 
 .hash-key {
   display: inline-flex;
@@ -249,6 +250,7 @@ label { color: var(--text-dim); font-size: 0.85rem; }
 }
 .hash-key.active { border-color: var(--found); background: rgba(55,208,138,0.25); transform: scale(1.1); }
 .hash-key.comparing { border-color: var(--compare); background: rgba(255,176,32,0.28); transform: scale(1.1); }
+.hash-key.deleting { border-color: var(--bad); background: rgba(255,92,108,0.35); transform: scale(1.1); }
 .hash-key.dim { opacity: 0.45; }
 .chain-arrow { color: var(--text-dim); font-size: 0.8rem; }
 .hash-empty-label { color: var(--text-dim); font-size: 0.8rem; font-style: italic; }
