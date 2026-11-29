@@ -42,7 +42,15 @@ universitarios.
   bajos; el detalle muestra la clave en binario).
 - **Estrategias de colisión**: encadenamiento (listas por cubeta), reasignación
   por sondeo lineal (direccionamiento abierto) y arreglos anidados (sub-arreglo
-  de capacidad fija por cubeta, con overflow al llenarse).
+  de capacidad fija por cubeta). En los anidados, al llenarse el sub-arreglo los
+  elementos extra pasan a una **zona de desborde** a la derecha (marcada en
+  rojo); la rejilla muestra los **índices de columna** y las cubetas tienen un
+  color diferenciado.
+- **Redimensionamiento dinámico** (opcional, solo arreglos anidados): la tabla
+  se expande o reduce según la densidad (factor de carga) y se rehashea. Dos
+  modos: **total** (duplica: 2,4,8,16…) y **parcial** (2,3,4,6,8,12,16…). Los
+  umbrales de expansión y reducción son configurables y se validan (reducción <
+  expansión, ambos 1–99%).
 - **Panel comparativo** de estrategias: complejidad teórica (promedio y peor
   caso) junto a los accesos promedio y peor caso medidos en la tabla actual.
 - Animación paso a paso del sondeo y de las colisiones, con el detalle del

@@ -144,24 +144,24 @@ export function insertSteps(table, key, fn) {
 
   if (strategy === "nested") {
     const cap = table.nestedCap || 4;
-    const sub = buckets[home] || []; // array de claves (tamaño variable, tope cap)
-    if (sub.length >= cap) {
-      steps.push({
-        probe: home, home, placed: null, chainPos: null, collided: true,
-        hashDetail: detail,
-        message: `El sub-arreglo de la cubeta ${home} está lleno (capacidad ${cap}): overflow, no se pudo insertar ${key}.`,
-      });
-      return { steps, result: { index: home, collided: true, overflow: true } };
-    }
+    const sub = buckets[home] || []; // array de claves (ranuras + overflow)
+    const slot = sub.length;
+    const isOverflow = slot >= cap; // pasa a la zona de desborde (derecha)
     const collided = sub.length > 0;
     steps.push({
-      probe: home, home, placed: home, chainPos: sub.length, collided,
+      probe: home, home,
+      placed: home,
+      chainPos: slot,
+      collided: collided || isOverflow,
+      overflow: isOverflow,
       hashDetail: detail,
-      message: collided
-        ? `La cubeta ${home} ya tiene ${sub.length} elemento(s): colisión. Guardamos ${key} en la ranura ${sub.length} de su sub-arreglo.`
-        : `La cubeta ${home} está libre. Guardamos ${key} en la ranura 0 de su sub-arreglo.`,
+      message: isOverflow
+        ? `El sub-arreglo de la cubeta ${home} está lleno (capacidad ${cap}): colisión. ${key} va a la zona de desborde (derecha).`
+        : collided
+        ? `La cubeta ${home} ya tiene ${sub.length} elemento(s): colisión. Guardamos ${key} en la ranura ${slot}.`
+        : `La cubeta ${home} está libre. Guardamos ${key} en la ranura 0.`,
     });
-    return { steps, result: { index: home, slot: sub.length, collided } };
+    return { steps, result: { index: home, slot, collided: collided || isOverflow, overflow: isOverflow } };
   }
 
   // Direccionamiento abierto con sondeo lineal.
@@ -450,4 +450,75 @@ export function deleteSteps(table, key, fn) {
   }
 
   return { steps, result: { found: true, ops } };
+}
+
+// ---------- Secuencia de tamaños para rehashing dinámico ----------
+//
+// Dos modos de crecimiento a partir de una base (M inicial):
+//  - "total":   se duplica cada paso:           base, 2·base, 4·base, ...
+//  - "partial": se duplica cada DOS pasos:      base, ×1.5, ×2, ×3, ×4, ×6, ×8
+//               (p. ej. base 2 => 2, 3, 4, 6, 8, 12, 16, ...). Cada 2 pasos el
+//               tamaño se duplica.
+//
+// Se generan como una lista creciente de enteros a partir de `base`.
+
+export function sizeSequence(base, mode, maxVal = 4096) {
+  const seq = [base];
+  if (mode === "total") {
+    let v = base;
+    while (v * 2 <= maxVal) {
+      v *= 2;
+      seq.push(v);
+    }
+    return seq;
+  }
+  // partial: multiplicadores alternados ×1.5, ×(4/3) que cada 2 pasos duplican.
+  // Para mantener enteros, generamos desde base como: base, base*3/2, base*2,
+  // base*3, base*4, base*6, base*8 ... = base * {1, 1.5, 2, 3, 4, 6, 8, 12, 16}
+  const factors = [1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64];
+  const out = [];
+  for (const f of factors) {
+    const v = Math.round(base * f);
+    if (v <= maxVal && (out.length === 0 || v > out[out.length - 1])) out.push(v);
+  }
+  return out;
+}
+
+// Devuelve el siguiente tamaño (mayor) de la secuencia, o el mismo si no hay.
+export function nextSize(M, base, mode) {
+  const seq = sizeSequence(base, mode);
+  for (const v of seq) if (v > M) return v;
+  return M;
+}
+
+// Devuelve el tamaño anterior (menor) de la secuencia, o el mismo si no hay.
+export function prevSize(M, base, mode) {
+  const seq = sizeSequence(base, mode);
+  let prev = M;
+  for (const v of seq) {
+    if (v < M) prev = v;
+    else break;
+  }
+  return prev;
+}
+
+// ¿M pertenece a la secuencia generada desde `base` en ese modo?
+export function inSequence(M, base, mode) {
+  return sizeSequence(base, mode).includes(M);
+}
+
+/**
+ * Reinserta (rehash) todas las claves de una tabla anidada en otra de tamaño
+ * newM, respetando la función hash. Devuelve los buckets nuevos.
+ * Las claves se reinsertan en orden de aparición (ranuras y overflow incluidos).
+ */
+export function rehashNested(buckets, newM, fn, nestedCap) {
+  const fresh = Array.from({ length: newM }, () => []);
+  const all = [];
+  for (const sub of buckets) if (sub) for (const k of sub) all.push(k);
+  for (const k of all) {
+    const { index } = computeHash(k, newM, fn);
+    fresh[index].push(k); // se permite overflow (sin tope) al rehashear
+  }
+  return fresh;
 }
