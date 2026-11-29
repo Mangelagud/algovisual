@@ -8,11 +8,7 @@
  */
 
 import { StepPlayer } from "../engine.js";
-import {
-  sequentialSearch,
-  binarySearch,
-  PSEUDOCODE,
-} from "../algorithms/search.js";
+import { sequentialSearch, binarySearch } from "../algorithms/search.js";
 
 export function renderSequentialBinary(container) {
   // Estado del módulo.
@@ -36,15 +32,27 @@ export function renderSequentialBinary(container) {
       </div>
 
       <div class="controls">
-        <label>Arreglo (coma):
-          <input class="input" id="arr-input" style="width:260px" value="${array.join(", ")}" />
+        <label>Tamaño del arreglo:
+          <input class="input" id="size-input" type="number" min="1" max="30" style="width:90px" value="${array.length}" />
         </label>
+        <button class="btn" id="create">Crear arreglo</button>
+        <button class="btn secondary" id="random">Aleatorio</button>
+      </div>
+
+      <!-- Flujo de llenado: se muestra tras pulsar «Crear arreglo» -->
+      <div class="controls" id="fill-row" style="display:none;">
+        <span class="hint" id="fill-prompt"></span>
+        <input class="input" id="fill-input" type="number" style="width:100px" placeholder="valor" />
+        <button class="btn" id="fill-add">Agregar</button>
+        <button class="btn secondary" id="fill-cancel">Cancelar</button>
+      </div>
+
+      <div class="controls">
         <label>Buscar:
           <input class="input" id="target-input" style="width:80px" value="${target}" />
         </label>
-        <button class="btn secondary" id="apply">Aplicar</button>
+        <button class="btn secondary" id="apply-target">Aplicar</button>
         <button class="btn secondary" id="sort" title="Ordenar el arreglo">Ordenar</button>
-        <button class="btn secondary" id="random">Aleatorio</button>
       </div>
 
       <div class="legend">
@@ -76,9 +84,7 @@ export function renderSequentialBinary(container) {
 
     <div class="grid-2">
       <section class="panel">
-        <h3 style="margin-top:0;">Pseudocódigo</h3>
-        <div class="pseudocode" id="pseudocode"></div>
-        <h3>Registro de pasos</h3>
+        <h3 style="margin-top:0;">Registro de pasos</h3>
         <div class="log" id="log"></div>
       </section>
 
@@ -92,11 +98,17 @@ export function renderSequentialBinary(container) {
   // Referencias al DOM.
   const el = {
     tabs: container.querySelectorAll(".tab"),
-    arrInput: container.querySelector("#arr-input"),
-    targetInput: container.querySelector("#target-input"),
-    apply: container.querySelector("#apply"),
-    sort: container.querySelector("#sort"),
+    sizeInput: container.querySelector("#size-input"),
+    create: container.querySelector("#create"),
     random: container.querySelector("#random"),
+    fillRow: container.querySelector("#fill-row"),
+    fillPrompt: container.querySelector("#fill-prompt"),
+    fillInput: container.querySelector("#fill-input"),
+    fillAdd: container.querySelector("#fill-add"),
+    fillCancel: container.querySelector("#fill-cancel"),
+    targetInput: container.querySelector("#target-input"),
+    applyTarget: container.querySelector("#apply-target"),
+    sort: container.querySelector("#sort"),
     viz: container.querySelector("#array-viz"),
     play: container.querySelector("#play"),
     prev: container.querySelector("#prev"),
@@ -105,7 +117,6 @@ export function renderSequentialBinary(container) {
     speed: container.querySelector("#speed"),
     counter: container.querySelector("#step-counter"),
     status: container.querySelector("#status"),
-    pseudocode: container.querySelector("#pseudocode"),
     log: container.querySelector("#log"),
     complexity: container.querySelector("#complexity"),
   };
@@ -126,17 +137,6 @@ export function renderSequentialBinary(container) {
       cell.innerHTML = `<div class="cell-box">${val}</div><div class="cell-idx">${i}</div>`;
       el.viz.appendChild(cell);
     });
-  }
-
-  // --- Pseudocódigo con resaltado de línea ---
-  function renderPseudocode(highlightLine) {
-    const lines = PSEUDOCODE[algo];
-    el.pseudocode.innerHTML = lines
-      .map(
-        (ln, i) =>
-          `<div class="line ${i === highlightLine ? "hl" : ""}">${escapeHtml(ln)}</div>`
-      )
-      .join("");
   }
 
   // --- Tabla de complejidad según el algoritmo ---
@@ -185,7 +185,6 @@ export function renderSequentialBinary(container) {
   const player = new StepPlayer({
     onRender: (step, index, total) => {
       renderArray(step);
-      renderPseudocode(step.line);
       renderLog(steps, index);
       el.status.textContent = step.message;
       el.counter.textContent = `Paso ${index + 1} / ${total} · Comparaciones: ${step.comparisons}`;
@@ -204,24 +203,87 @@ export function renderSequentialBinary(container) {
     player.load(steps);
   }
 
-  // --- Lectura de inputs ---
-  function parseArray(text) {
-    return text
-      .split(/[,\s]+/)
-      .map((s) => parseInt(s.trim(), 10))
-      .filter((n) => !Number.isNaN(n));
+  // --- Foco en el arreglo: lo centra en la vista ---
+  function focusArray() {
+    el.viz.scrollIntoView({ behavior: "smooth", block: "center" });
   }
 
-  function applyInputs() {
-    const parsed = parseArray(el.arrInput.value);
-    if (parsed.length === 0) {
-      el.status.textContent = "El arreglo no es válido. Usa números separados por comas.";
+  // --- Flujo de creación del arreglo: tamaño -> datos uno por uno ---
+  // Estado del llenado en curso.
+  let fill = null; // { size, values: [] }
+
+  function startFill() {
+    const size = parseInt(el.sizeInput.value, 10);
+    if (Number.isNaN(size) || size < 1 || size > 30) {
+      el.status.textContent = "Indica un tamaño válido entre 1 y 30.";
       return;
     }
-    array = parsed;
+    fill = { size, values: [] };
+    el.fillRow.style.display = "flex";
+    el.fillInput.value = "";
+    el.fillInput.focus();
+    updateFillPrompt();
+    // Mostrar el arreglo parcial (vacío) mientras se llena.
+    renderPartialFill();
+  }
+
+  function updateFillPrompt() {
+    el.fillPrompt.textContent = `Ingresa el valor ${fill.values.length + 1} de ${fill.size}:`;
+  }
+
+  function addFillValue() {
+    if (!fill) return;
+    const v = parseInt(el.fillInput.value, 10);
+    if (Number.isNaN(v)) {
+      el.status.textContent = "Ingresa un número válido.";
+      return;
+    }
+    fill.values.push(v);
+    el.fillInput.value = "";
+    el.fillInput.focus();
+    renderPartialFill();
+
+    if (fill.values.length >= fill.size) {
+      // Llenado completo: confirmamos el arreglo.
+      array = [...fill.values];
+      fill = null;
+      el.fillRow.style.display = "none";
+      el.status.textContent = `Arreglo creado con ${array.length} elementos.`;
+      if (algo === "binary") warnIfUnsorted();
+      buildSteps();
+    } else {
+      updateFillPrompt();
+    }
+  }
+
+  function cancelFill() {
+    fill = null;
+    el.fillRow.style.display = "none";
+    el.status.textContent = "Creación de arreglo cancelada.";
+    buildSteps();
+  }
+
+  // Dibuja el arreglo mientras se está llenando (posiciones pendientes vacías).
+  function renderPartialFill() {
+    el.viz.innerHTML = "";
+    for (let i = 0; i < fill.size; i++) {
+      const cell = document.createElement("div");
+      cell.className = "cell";
+      const val = i < fill.values.length ? fill.values[i] : "·";
+      const boxStyle =
+        i < fill.values.length ? "" : "opacity:0.4;border-style:dashed;";
+      cell.innerHTML = `<div class="cell-box" style="${boxStyle}">${val}</div><div class="cell-idx">${i}</div>`;
+      el.viz.appendChild(cell);
+    }
+  }
+
+  function applyTarget() {
     const t = parseInt(el.targetInput.value.trim(), 10);
-    target = Number.isNaN(t) ? array[0] : t;
-    el.targetInput.value = target;
+    if (Number.isNaN(t)) {
+      el.status.textContent = "Indica un valor numérico para buscar.";
+      return;
+    }
+    target = t;
     if (algo === "binary") warnIfUnsorted();
     buildSteps();
   }
@@ -246,13 +308,16 @@ export function renderSequentialBinary(container) {
     });
   });
 
-  el.apply.addEventListener("click", applyInputs);
-  el.arrInput.addEventListener("keydown", (e) => e.key === "Enter" && applyInputs());
-  el.targetInput.addEventListener("keydown", (e) => e.key === "Enter" && applyInputs());
+  el.create.addEventListener("click", startFill);
+  el.fillAdd.addEventListener("click", addFillValue);
+  el.fillCancel.addEventListener("click", cancelFill);
+  el.fillInput.addEventListener("keydown", (e) => e.key === "Enter" && addFillValue());
+
+  el.applyTarget.addEventListener("click", applyTarget);
+  el.targetInput.addEventListener("keydown", (e) => e.key === "Enter" && applyTarget());
 
   el.sort.addEventListener("click", () => {
     array = [...array].sort((a, b) => a - b);
-    el.arrInput.value = array.join(", ");
     buildSteps();
   });
 
@@ -262,9 +327,10 @@ export function renderSequentialBinary(container) {
     while (set.size < n) set.add(Math.floor(Math.random() * 99) + 1);
     array = [...set];
     if (algo === "binary") array.sort((a, b) => a - b);
-    el.arrInput.value = array.join(", ");
+    el.sizeInput.value = array.length;
     target = array[Math.floor(Math.random() * array.length)];
     el.targetInput.value = target;
+    el.status.textContent = `Arreglo aleatorio creado con ${array.length} elementos.`;
     buildSteps();
   });
 
@@ -273,13 +339,14 @@ export function renderSequentialBinary(container) {
       player.pause();
       el.play.textContent = "▶ Reproducir";
     } else {
+      focusArray(); // El foco se queda en el arreglo al iniciar la búsqueda.
       player.play();
       el.play.textContent = "⏸ Pausa";
     }
   });
-  el.next.addEventListener("click", () => player.next());
-  el.prev.addEventListener("click", () => player.prev());
-  el.reset.addEventListener("click", () => player.reset());
+  el.next.addEventListener("click", () => { focusArray(); player.next(); });
+  el.prev.addEventListener("click", () => { focusArray(); player.prev(); });
+  el.reset.addEventListener("click", () => { focusArray(); player.reset(); });
   el.speed.addEventListener("change", () => player.setSpeed(parseInt(el.speed.value, 10)));
 
   // --- Inicialización ---

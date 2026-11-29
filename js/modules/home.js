@@ -5,7 +5,7 @@
 export function renderHome(container) {
   container.innerHTML = `
     <section class="panel">
-      <h2>Bienvenido a AlgoVisual</h2>
+      <h2>Bienvenido al Graficador de arreglos, árboles y grafos</h2>
       <p>
         Un aplicativo educativo para aprender <strong>algoritmos de búsqueda</strong>
         y <strong>grafos</strong> mediante visualizaciones interactivas paso a paso.

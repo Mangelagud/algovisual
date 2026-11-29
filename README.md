@@ -1,4 +1,4 @@
-# AlgoVisual
+# Graficador de arreglos, árboles y grafos
 
 Aplicativo web educativo para aprender **algoritmos de búsqueda** y **grafos**
 mediante visualizaciones interactivas paso a paso. Pensado para estudiantes
