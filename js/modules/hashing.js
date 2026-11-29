@@ -226,7 +226,19 @@ export function renderHashing(container) {
         content.forEach((k, j) => {
           const keyEl = document.createElement("span");
           keyEl.className = "hash-key";
-          if (step && step.placed === i && step.chainPos === j) keyEl.classList.add("active");
+          if (step && strategy === "chaining") {
+            // Resaltado nodo por nodo en la cadena:
+            //  - verde (active) si es el nodo encontrado/colocado,
+            //  - amarillo (comparing) el nodo que se está revisando ahora,
+            //  - tenue (dim) los nodos ya revisados antes en este recorrido.
+            if (step.placed === i && step.chainPos === j) {
+              keyEl.classList.add("active");
+            } else if (step.probe === i && step.chainPos === j) {
+              keyEl.classList.add("comparing");
+            } else if (step.probe === i && typeof step.chainPos === "number" && j < step.chainPos) {
+              keyEl.classList.add("dim");
+            }
+          }
           if (step && step.placed === i && step.chainPos === null && strategy === "linear")
             keyEl.classList.add("active");
           keyEl.textContent = formatKey(k);

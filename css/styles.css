@@ -248,6 +248,7 @@ label { color: var(--text-dim); font-size: 0.85rem; }
   transition: all 0.3s;
 }
 .hash-key.active { border-color: var(--found); background: rgba(55,208,138,0.25); transform: scale(1.1); }
+.hash-key.comparing { border-color: var(--compare); background: rgba(255,176,32,0.28); transform: scale(1.1); }
 .hash-key.dim { opacity: 0.45; }
 .chain-arrow { color: var(--text-dim); font-size: 0.8rem; }
 .hash-empty-label { color: var(--text-dim); font-size: 0.8rem; font-style: italic; }
