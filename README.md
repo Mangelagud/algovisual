@@ -18,6 +18,10 @@ universitarios.
 
 ### Módulo de búsqueda secuencial y binaria
 
+- **Tamaño de la clave** (dígitos por elemento): define el rango permitido de
+  cada valor. Clave 2 → valores de 0 (00) a 99; clave 3 → de 000 a 999. Solo se
+  aceptan enteros no negativos; los valores se muestran con ceros a la izquierda
+  y se advierte si un valor no cabe en la cantidad de dígitos indicada.
 - Arreglo editable: se indica el tamaño y se ingresan los valores uno a uno.
 - La búsqueda solo se habilita cuando el arreglo está **completo**.
 - La búsqueda **binaria** requiere, además, que el arreglo esté **ordenado**

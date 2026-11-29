@@ -35,6 +35,7 @@ export function renderSequentialBinary(container) {
   let array = []; // valores ingresados (el arreglo "real")
   let target = "";
   let filling = false; // true mientras se llena el arreglo
+  let keySize = 2; // dígitos por clave; tamaño 2 => rango 0..99
 
   container.innerHTML = `
     <section class="panel">
@@ -52,6 +53,9 @@ export function renderSequentialBinary(container) {
       </div>
 
       <div class="controls">
+        <label>Tamaño de la clave (dígitos):
+          <input class="input" id="key-size-input" type="number" min="1" max="9" style="width:80px" value="2" />
+        </label>
         <label>Tamaño del arreglo:
           <input class="input" id="size-input" type="number" min="1" max="1000" style="width:90px" placeholder="n" />
         </label>
@@ -59,6 +63,7 @@ export function renderSequentialBinary(container) {
         <button class="btn secondary" id="random">Aleatorio</button>
         <button class="btn secondary" id="clear">Vaciar</button>
       </div>
+      <p class="hint" id="key-range-hint"></p>
 
       <!-- Flujo de llenado: se muestra tras pulsar «Crear arreglo» -->
       <div class="controls" id="fill-row" style="display:none;">
@@ -106,7 +111,7 @@ export function renderSequentialBinary(container) {
         <span class="hint" id="step-counter"></span>
       </div>
 
-      <div class="status-bar" id="status">Crea un arreglo (indica el tamaño) y luego busca un valor.</div>
+      <div class="status-bar" id="status">Define el tamaño de la clave y del arreglo, pulsa «Crear arreglo» y luego busca un valor.</div>
     </section>
 
     <div class="grid-2">
@@ -126,6 +131,8 @@ export function renderSequentialBinary(container) {
   const el = {
     titulo: container.querySelector("#modulo-titulo"),
     tabs: container.querySelectorAll(".tab"),
+    keySizeInput: container.querySelector("#key-size-input"),
+    keyRangeHint: container.querySelector("#key-range-hint"),
     sizeInput: container.querySelector("#size-input"),
     create: container.querySelector("#create"),
     random: container.querySelector("#random"),
@@ -157,6 +164,24 @@ export function renderSequentialBinary(container) {
   const isComplete = () => !filling && array.length > 0;
   const isSorted = () =>
     array.every((v, i) => i === 0 || array[i - 1] <= v);
+
+  // --- Manejo del "tamaño de la clave" (dígitos por elemento) ---
+  // keySize = 2 => valores de 0 (00) a 99. Solo enteros no negativos.
+  const keyMax = () => Math.pow(10, keySize) - 1; // p.ej. 2 => 99
+  // Formatea un número con ceros a la izquierda según keySize: 7, keySize 2 => "07".
+  const formatKey = (n) => String(n).padStart(keySize, "0");
+  // Valida un valor contra el rango de la clave. Devuelve error (string) o null.
+  function validateKey(v) {
+    if (Number.isNaN(v)) return "Ingresa un número válido.";
+    if (v < 0) return "Solo se permiten valores positivos (o cero).";
+    if (v > keyMax())
+      return `El valor ${v} no cabe en ${keySize} dígito(s). Rango permitido: 0 a ${keyMax()}.`;
+    return null;
+  }
+  // Actualiza la pista de rango bajo los controles.
+  function updateKeyHint() {
+    el.keyRangeHint.textContent = `Con tamaño de clave ${keySize}, cada valor va de 0 (${formatKey(0)}) a ${keyMax()} (${formatKey(keyMax())}).`;
+  }
 
   // --- Compresión de celdas para arreglos grandes ---
   // Durante el llenado dibujamos `size` casillas; si no, `array.length`.
@@ -196,7 +221,7 @@ export function renderSequentialBinary(container) {
     cell.className = "cell";
     cell.dataset.index = i;
     const pending = filling && i >= array.length; // casilla aún no llenada
-    const val = pending ? "·" : array[i];
+    const val = pending ? "·" : formatKey(array[i]);
 
     if (step && !pending) {
       const discarded = new Set(step.discarded || []);
@@ -319,16 +344,28 @@ export function renderSequentialBinary(container) {
       return "El arreglo no está completo. Termina de llenarlo antes de buscar.";
     if (numericTarget() === null)
       return "Escribe un valor numérico en «Buscar».";
+    if (numericTarget() > keyMax())
+      return `El valor buscado no cabe en ${keySize} dígito(s) (máximo ${keyMax()}).`;
     if (algo === "binary" && !isSorted())
       return "La búsqueda binaria requiere el arreglo ordenado. Pulsa «Ordenar» primero.";
     return null;
   }
 
-  // --- Flujo de creación del arreglo: tamaño -> datos uno por uno ---
+  // --- Flujo de creación del arreglo: tamaño de clave -> tamaño -> datos ---
   function startFill() {
+    // 1) Validar el tamaño de la clave (dígitos por elemento).
+    const k = parseInt(el.keySizeInput.value, 10);
+    if (Number.isNaN(k) || k < 1 || k > 9) {
+      el.status.textContent = "El tamaño de la clave debe ser un número entre 1 y 9.";
+      return;
+    }
+    keySize = k;
+    updateKeyHint();
+
+    // 2) Validar el tamaño del arreglo.
     const n = parseInt(el.sizeInput.value, 10);
     if (Number.isNaN(n) || n < 1) {
-      el.status.textContent = "Indica un tamaño válido (mayor o igual a 1).";
+      el.status.textContent = "Indica un tamaño de arreglo válido (mayor o igual a 1).";
       return;
     }
     size = n;
@@ -342,14 +379,18 @@ export function renderSequentialBinary(container) {
   }
 
   function updateFillPrompt() {
-    el.fillPrompt.textContent = `Ingresa el valor para la posición ${array.length} (${array.length}/${size} llenas):`;
+    el.fillPrompt.textContent = `Valor ${array.length} de ${size} (rango 0 a ${keyMax()}):`;
   }
 
   function addFillValue() {
     if (!filling) return;
     const v = parseInt(el.fillInput.value, 10);
-    if (Number.isNaN(v)) {
-      el.status.textContent = "Ingresa un número válido.";
+    // Validación contra el rango de la clave (incluye NaN y negativos).
+    const err = validateKey(v);
+    if (err) {
+      el.status.textContent = `⚠ ${err}`;
+      el.fillInput.focus();
+      el.fillInput.select();
       return;
     }
     array.push(v);
@@ -438,8 +479,9 @@ export function renderSequentialBinary(container) {
     }
     const data = {
       type: "algovisual.array",
-      version: 1,
+      version: 2,
       algo,
+      keySize,
       array,
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], {
@@ -461,20 +503,32 @@ export function renderSequentialBinary(container) {
         const data = JSON.parse(reader.result);
         // Aceptamos tanto nuestro formato {array:[...]} como un array simple.
         const loaded = Array.isArray(data) ? data : data.array;
-        if (!Array.isArray(loaded) || loaded.some((n) => typeof n !== "number")) {
+        if (
+          !Array.isArray(loaded) ||
+          loaded.some((n) => typeof n !== "number" || !Number.isInteger(n) || n < 0)
+        ) {
           throw new Error("formato");
         }
+        // Determinar el tamaño de la clave: el guardado, o el que baste para el
+        // valor más grande del arreglo cargado.
+        const maxInArray = loaded.length ? Math.max(...loaded) : 0;
+        const digitsNeeded = Math.max(1, String(maxInArray).length);
+        const savedKey = Array.isArray(data) ? null : data.keySize;
+        keySize = savedKey && savedKey >= digitsNeeded ? savedKey : digitsNeeded;
+
         array = loaded.slice();
         size = array.length;
         filling = false;
         el.fillRow.style.display = "none";
         el.sizeInput.value = size;
-        el.status.textContent = `Arreglo cargado desde JSON (${size} elementos).`;
+        el.keySizeInput.value = keySize;
+        updateKeyHint();
+        el.status.textContent = `Arreglo cargado desde JSON (${size} elementos, clave de ${keySize} dígito(s)).`;
         if (algo === "binary") warnIfUnsorted();
         buildSteps();
       } catch {
         el.status.textContent =
-          "No se pudo leer el JSON. Debe ser un arreglo de números o {\"array\": [...]}.";
+          "No se pudo leer el JSON. Debe ser un arreglo de enteros no negativos o {\"array\": [...]}.";
       }
     };
     reader.onerror = () => {
@@ -516,24 +570,31 @@ export function renderSequentialBinary(container) {
   });
 
   el.random.addEventListener("click", () => {
+    // Tomar el tamaño de la clave del campo (validado).
+    const k = parseInt(el.keySizeInput.value, 10);
+    if (Number.isNaN(k) || k < 1 || k > 9) {
+      el.status.textContent = "El tamaño de la clave debe ser un número entre 1 y 9.";
+      return;
+    }
+    keySize = k;
+    updateKeyHint();
+
     const n = parseInt(el.sizeInput.value, 10);
     const count = Number.isNaN(n) || n < 1 ? 10 : n;
-    // Rango dinámico: al menos el doble de la cantidad pedida, para no colgarse
-    // al generar valores (antes el rango fijo 1..99 causaba bucle infinito con
-    // 100+ elementos únicos).
-    const maxVal = Math.max(99, count * 2);
+    // Los valores respetan el rango de la clave: 0 a keyMax().
+    // (No se cuelga aunque pidas 100+ porque permitimos repetidos.)
     array = Array.from(
       { length: count },
-      () => Math.floor(Math.random() * maxVal) + 1
+      () => Math.floor(Math.random() * (keyMax() + 1))
     );
     size = count;
     filling = false;
     if (algo === "binary") array.sort((a, b) => a - b);
     el.sizeInput.value = size;
     target = array[Math.floor(Math.random() * array.length)];
-    el.targetInput.value = target;
+    el.targetInput.value = formatKey(target);
     el.fillRow.style.display = "none";
-    el.status.textContent = `Arreglo aleatorio creado con ${size} elementos.`;
+    el.status.textContent = `Arreglo aleatorio creado con ${size} elementos (clave de ${keySize} dígito(s)).`;
     buildSteps();
   });
 
@@ -547,6 +608,16 @@ export function renderSequentialBinary(container) {
     el.fillRow.style.display = "none";
     el.status.textContent = "Arreglo vaciado.";
     renderArray(null);
+  });
+
+  el.keySizeInput.addEventListener("input", () => {
+    const k = parseInt(el.keySizeInput.value, 10);
+    if (!Number.isNaN(k) && k >= 1 && k <= 9) {
+      keySize = k;
+      updateKeyHint();
+    } else {
+      el.keyRangeHint.textContent = "⚠ El tamaño de la clave debe ser un número entre 1 y 9.";
+    }
   });
 
   el.save.addEventListener("click", saveJSON);
@@ -581,6 +652,7 @@ export function renderSequentialBinary(container) {
 
   // --- Inicialización (arreglo VACÍO por defecto) ---
   renderComplexity();
+  updateKeyHint();
   renderArray(null);
 
   // Función de limpieza (detiene el temporizador al cambiar de módulo).
