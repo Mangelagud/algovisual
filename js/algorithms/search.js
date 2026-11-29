@@ -12,21 +12,17 @@
  *   comparisons: número acumulado de comparaciones realizadas,
  * }
  *
- * Soporte de "huecos": el arreglo puede tener posiciones vacías representadas
- * con `null` (p. ej. un arreglo creado a medio llenar). Esas posiciones se
- * omiten en la búsqueda secuencial y se tratan como celdas sin valor en la
- * binaria.
+ * Nota: estas funciones asumen un arreglo COMPLETO (sin huecos). La interfaz
+ * solo permite buscar cuando el arreglo está totalmente lleno.
  *
  * Separar la generación de pasos de la interfaz permite probar la lógica de
  * forma aislada y reutilizar el mismo motor de reproducción en toda la app.
  */
 
-const isEmpty = (v) => v === null || v === undefined;
-
 /**
  * Búsqueda secuencial (lineal).
  * Recorre el arreglo de izquierda a derecha comparando cada elemento.
- * No requiere que el arreglo esté ordenado. Omite las posiciones vacías.
+ * No requiere que el arreglo esté ordenado.
  */
 export function sequentialSearch(arr, target) {
   const steps = [];
@@ -41,17 +37,6 @@ export function sequentialSearch(arr, target) {
   });
 
   for (let i = 0; i < arr.length; i++) {
-    if (isEmpty(arr[i])) {
-      steps.push({
-        compare: i,
-        found: null,
-        discarded: range(0, i - 1),
-        comparisons,
-        message: `Posición ${i} está vacía: la omitimos.`,
-      });
-      continue;
-    }
-
     comparisons++;
     steps.push({
       compare: i,
@@ -87,7 +72,6 @@ export function sequentialSearch(arr, target) {
  * Búsqueda binaria.
  * REQUIERE que el arreglo esté ordenado de forma ascendente.
  * En cada paso descarta la mitad del rango de búsqueda.
- * Si el punto medio cae en una posición vacía, se trata como "no comparable".
  */
 export function binarySearch(arr, target) {
   const steps = [];
@@ -109,25 +93,8 @@ export function binarySearch(arr, target) {
 
   while (lo <= hi) {
     const mid = Math.floor((lo + hi) / 2);
-
-    // Si el punto medio está vacío, lo descartamos y seguimos con la derecha.
-    if (isEmpty(arr[mid])) {
-      discarded.add(mid);
-      lo = mid + 1;
-      steps.push({
-        compare: null,
-        mid: null,
-        lo,
-        hi,
-        found: null,
-        discarded: [...discarded],
-        comparisons,
-        message: `Posición ${mid} está vacía: la descartamos. Nuevo rango: [${lo}, ${hi}].`,
-      });
-      continue;
-    }
-
     comparisons++;
+
     steps.push({
       compare: null,
       mid,

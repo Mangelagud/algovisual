@@ -16,6 +16,20 @@ universitarios.
 | 2. Grafos | Árboles de expansión (Prim, Kruskal) | ⏳ Planificado |
 | 2. Grafos | Conjuntos de corte, coloreado, pareamientos, envolventes | ⏳ Planificado |
 
+### Módulo de búsqueda secuencial y binaria
+
+- Arreglo editable: se indica el tamaño y se ingresan los valores uno a uno.
+- La búsqueda solo se habilita cuando el arreglo está **completo**.
+- La búsqueda **binaria** requiere, además, que el arreglo esté **ordenado**
+  (usa el botón «Ordenar»).
+- Botón **Eliminar**: busca el valor con animación y, al encontrarlo, lo quita;
+  los demás elementos se recorren y el arreglo disminuye de tamaño.
+- Arreglos grandes (> 30): se muestran la primera casilla, la última y el
+  entorno de la casilla activa; el resto se colapsa en «…».
+- **Guardar / Cargar JSON**: exporta el arreglo a un archivo `.json` y vuelve a
+  cargarlo. Formato aceptado: `{ "array": [1, 2, 3] }` o un arreglo simple
+  `[1, 2, 3]`.
+
 ## Cómo ejecutarlo
 
 Es una aplicación web estática (HTML + CSS + JavaScript, sin dependencias).

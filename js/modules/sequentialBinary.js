@@ -7,13 +7,20 @@
  *  - Usar el StepPlayer para reproducirlos y pintar cada paso.
  *
  * Modelo de datos:
- *  - `array` tiene tamaño fijo (`size`). Las posiciones aún no llenadas valen
- *    `null` (huecos). Se puede buscar aunque el arreglo esté a medio llenar:
- *    los algoritmos omiten los huecos.
+ *  - `array` contiene SOLO los valores ya ingresados (sin huecos permanentes).
+ *  - Durante el llenado se usa `size` (tamaño declarado) y se muestran las
+ *    casillas pendientes como huecos visuales. NO se puede buscar hasta que el
+ *    arreglo esté completo.
+ *  - Al eliminar un elemento se hace `splice`: los demás se corren y el arreglo
+ *    disminuye de tamaño.
+ *
+ * Reglas de búsqueda:
+ *  - Secuencial y binaria requieren el arreglo COMPLETO.
+ *  - La binaria además requiere que el arreglo esté ORDENADO.
  *
  * Arreglos grandes (> UMBRAL): para no saturar la pantalla, solo se dibujan la
- *  primera casilla, la última, las que tienen valor y la casilla activa del
- *  paso; el resto se colapsa en una celda "…".
+ *  primera casilla, la última, la casilla activa del paso y su entorno; el
+ *  resto se colapsa en una celda "…".
  */
 
 import { StepPlayer } from "../engine.js";
@@ -24,9 +31,10 @@ const UMBRAL_COMPRESION = 30;
 export function renderSequentialBinary(container) {
   // --- Estado del módulo ---
   let algo = "sequential";
-  let size = 0; // tamaño declarado del arreglo
-  let array = []; // valores; null = hueco
+  let size = 0; // tamaño declarado durante el llenado
+  let array = []; // valores ingresados (el arreglo "real")
   let target = "";
+  let filling = false; // true mientras se llena el arreglo
 
   container.innerHTML = `
     <section class="panel">
@@ -57,7 +65,6 @@ export function renderSequentialBinary(container) {
         <span class="hint" id="fill-prompt"></span>
         <input class="input" id="fill-input" type="number" style="width:100px" placeholder="valor" />
         <button class="btn" id="fill-add">Agregar</button>
-        <button class="btn secondary" id="fill-finish" title="Dejar el resto vacío">Terminar</button>
         <button class="btn secondary" id="fill-cancel">Cancelar</button>
       </div>
 
@@ -70,11 +77,17 @@ export function renderSequentialBinary(container) {
         <button class="btn secondary" id="sort" title="Ordenar el arreglo">Ordenar</button>
       </div>
 
+      <div class="controls">
+        <button class="btn secondary" id="save" title="Descargar el arreglo en JSON">💾 Guardar JSON</button>
+        <button class="btn secondary" id="load" title="Cargar un arreglo desde un archivo JSON">📁 Cargar JSON</button>
+        <input type="file" id="load-input" accept="application/json,.json" style="display:none;" />
+      </div>
+
       <div class="legend">
         <span class="legend-item"><span class="swatch" style="border-color:var(--compare)"></span> Comparando</span>
         <span class="legend-item"><span class="swatch" style="border-color:var(--accent-2)"></span> Punto medio</span>
         <span class="legend-item"><span class="swatch" style="border-color:var(--found)"></span> Encontrado</span>
-        <span class="legend-item"><span class="swatch" style="border-color:var(--border);opacity:0.4"></span> Descartado / vacío</span>
+        <span class="legend-item"><span class="swatch" style="border-color:var(--border);opacity:0.4"></span> Descartado / pendiente</span>
       </div>
 
       <div class="array-viz" id="array-viz"></div>
@@ -121,11 +134,13 @@ export function renderSequentialBinary(container) {
     fillPrompt: container.querySelector("#fill-prompt"),
     fillInput: container.querySelector("#fill-input"),
     fillAdd: container.querySelector("#fill-add"),
-    fillFinish: container.querySelector("#fill-finish"),
     fillCancel: container.querySelector("#fill-cancel"),
     targetInput: container.querySelector("#target-input"),
     delete: container.querySelector("#delete"),
     sort: container.querySelector("#sort"),
+    save: container.querySelector("#save"),
+    load: container.querySelector("#load"),
+    loadInput: container.querySelector("#load-input"),
     viz: container.querySelector("#array-viz"),
     play: container.querySelector("#play"),
     prev: container.querySelector("#prev"),
@@ -138,26 +153,33 @@ export function renderSequentialBinary(container) {
     complexity: container.querySelector("#complexity"),
   };
 
-  const isEmpty = (v) => v === null || v === undefined;
+  // --- Estado derivado ---
+  const isComplete = () => !filling && array.length > 0;
+  const isSorted = () =>
+    array.every((v, i) => i === 0 || array[i - 1] <= v);
 
-  // --- Decide qué índices se dibujan (compresión para arreglos grandes) ---
-  // Devuelve una lista de "tokens": número (índice a dibujar) o "gap" (…).
+  // --- Compresión de celdas para arreglos grandes ---
+  // Durante el llenado dibujamos `size` casillas; si no, `array.length`.
+  function totalCells() {
+    return filling ? size : array.length;
+  }
+
   function visibleTokens(step) {
-    const n = array.length;
+    const n = totalCells();
     if (n <= UMBRAL_COMPRESION) {
-      return array.map((_, i) => i);
+      return Array.from({ length: n }, (_, i) => i);
     }
-    // Índices que SIEMPRE se muestran: primera, última, las llenas y la activa.
     const keep = new Set([0, n - 1]);
-    array.forEach((v, i) => {
-      if (!isEmpty(v)) keep.add(i);
-    });
+    // Durante el llenado, mostramos todas las casillas ya llenas + la siguiente.
+    if (filling) {
+      for (let i = 0; i < array.length; i++) keep.add(i);
+      if (array.length < n) keep.add(array.length); // la casilla "actual"
+    }
     if (step) {
       [step.compare, step.mid, step.found, step.lo, step.hi].forEach((idx) => {
         if (Number.isInteger(idx) && idx >= 0 && idx < n) keep.add(idx);
       });
     }
-    // Construir la lista intercalando "gap" donde hay saltos.
     const sorted = [...keep].sort((a, b) => a - b);
     const tokens = [];
     let prev = -1;
@@ -169,15 +191,14 @@ export function renderSequentialBinary(container) {
     return tokens;
   }
 
-  // --- Construye una celda del arreglo ---
   function makeCell(i, step) {
     const cell = document.createElement("div");
     cell.className = "cell";
     cell.dataset.index = i;
-    const val = array[i];
-    const empty = isEmpty(val);
+    const pending = filling && i >= array.length; // casilla aún no llenada
+    const val = pending ? "·" : array[i];
 
-    if (step) {
+    if (step && !pending) {
       const discarded = new Set(step.discarded || []);
       if (step.found === i) cell.classList.add("found");
       else if (step.compare === i) cell.classList.add("compare");
@@ -185,9 +206,8 @@ export function renderSequentialBinary(container) {
       else if (discarded.has(i)) cell.classList.add("discarded");
     }
 
-    const boxStyle = empty ? "opacity:0.4;border-style:dashed;" : "";
-    const shown = empty ? "·" : val;
-    cell.innerHTML = `<div class="cell-box" style="${boxStyle}">${shown}</div><div class="cell-idx">${i}</div>`;
+    const boxStyle = pending ? "opacity:0.4;border-style:dashed;" : "";
+    cell.innerHTML = `<div class="cell-box" style="${boxStyle}">${val}</div><div class="cell-idx">${i}</div>`;
     return cell;
   }
 
@@ -198,10 +218,9 @@ export function renderSequentialBinary(container) {
     return cell;
   }
 
-  // --- Renderizado del arreglo para un paso dado ---
   function renderArray(step) {
     el.viz.innerHTML = "";
-    if (array.length === 0) {
+    if (totalCells() === 0) {
       el.viz.innerHTML = `<p class="hint" style="padding:1rem;">El arreglo está vacío. Indica un tamaño y pulsa «Crear arreglo».</p>`;
       return;
     }
@@ -210,7 +229,6 @@ export function renderSequentialBinary(container) {
     }
   }
 
-  // --- Tabla de complejidad según el algoritmo ---
   function renderComplexity() {
     if (algo === "sequential") {
       el.complexity.innerHTML = `
@@ -239,7 +257,6 @@ export function renderSequentialBinary(container) {
     }
   }
 
-  // --- Log de pasos ---
   function renderLog(steps, currentIndex) {
     el.log.innerHTML = steps
       .map(
@@ -248,8 +265,6 @@ export function renderSequentialBinary(container) {
       )
       .join("");
     const active = el.log.querySelector(".log-entry.active");
-    // Hacemos scroll SOLO dentro del propio log (no de la página),
-    // para que el foco de la página no se mueva del título.
     if (active) {
       const log = el.log;
       log.scrollTop = active.offsetTop - log.offsetTop - log.clientHeight / 2;
@@ -258,7 +273,7 @@ export function renderSequentialBinary(container) {
 
   // --- El reproductor ---
   let steps = [];
-  let pendingDeleteIndex = null; // si no es null, al terminar se borra ese índice
+  let pendingDeleteIndex = null;
 
   const player = new StepPlayer({
     onRender: (step, index, total) => {
@@ -270,7 +285,6 @@ export function renderSequentialBinary(container) {
     },
     onFinish: () => {
       el.play.textContent = "▶ Buscar";
-      // Si era una operación de eliminar y se encontró el dato, lo borramos.
       if (pendingDeleteIndex !== null) {
         const idx = pendingDeleteIndex;
         pendingDeleteIndex = null;
@@ -280,10 +294,11 @@ export function renderSequentialBinary(container) {
   });
 
   function buildSteps() {
+    const t = numericTarget();
     steps =
       algo === "sequential"
-        ? sequentialSearch(array, numericTarget())
-        : binarySearch(array, numericTarget());
+        ? sequentialSearch(array, t)
+        : binarySearch(array, t);
     player.load(steps);
   }
 
@@ -292,14 +307,24 @@ export function renderSequentialBinary(container) {
     return Number.isNaN(t) ? null : t;
   }
 
-  // --- Mantener el foco en el título (no en el arreglo ni el log) ---
   function focusTitle() {
     el.titulo.focus({ preventScroll: true });
   }
 
-  // --- Flujo de creación del arreglo: tamaño -> datos uno por uno ---
-  let fill = null; // { size }
+  // --- Validación: ¿se puede buscar ahora mismo? ---
+  // Devuelve un mensaje de error, o null si todo está en orden.
+  function searchBlockedReason() {
+    if (array.length === 0) return "No hay arreglo. Crea uno primero.";
+    if (filling)
+      return "El arreglo no está completo. Termina de llenarlo antes de buscar.";
+    if (numericTarget() === null)
+      return "Escribe un valor numérico en «Buscar».";
+    if (algo === "binary" && !isSorted())
+      return "La búsqueda binaria requiere el arreglo ordenado. Pulsa «Ordenar» primero.";
+    return null;
+  }
 
+  // --- Flujo de creación del arreglo: tamaño -> datos uno por uno ---
   function startFill() {
     const n = parseInt(el.sizeInput.value, 10);
     if (Number.isNaN(n) || n < 1) {
@@ -307,101 +332,79 @@ export function renderSequentialBinary(container) {
       return;
     }
     size = n;
-    array = new Array(n).fill(null); // arreglo vacío del tamaño pedido
-    fill = { size: n };
+    array = []; // se irá llenando de izquierda a derecha
+    filling = true;
     el.fillRow.style.display = "flex";
     el.fillInput.value = "";
     el.fillInput.focus();
     updateFillPrompt();
-    buildSteps();
-  }
-
-  function nextEmptyIndex() {
-    return array.findIndex((v) => isEmpty(v));
+    renderArray(null);
   }
 
   function updateFillPrompt() {
-    const idx = nextEmptyIndex();
-    const llenas = array.filter((v) => !isEmpty(v)).length;
-    el.fillPrompt.textContent =
-      idx === -1
-        ? `Arreglo lleno (${size}/${size}).`
-        : `Ingresa el valor para la posición ${idx} (${llenas}/${size} llenas):`;
+    el.fillPrompt.textContent = `Ingresa el valor para la posición ${array.length} (${array.length}/${size} llenas):`;
   }
 
   function addFillValue() {
-    if (!fill) return;
-    const idx = nextEmptyIndex();
-    if (idx === -1) {
-      finishFill();
-      return;
-    }
+    if (!filling) return;
     const v = parseInt(el.fillInput.value, 10);
     if (Number.isNaN(v)) {
       el.status.textContent = "Ingresa un número válido.";
       return;
     }
-    array[idx] = v;
+    array.push(v);
     el.fillInput.value = "";
     el.fillInput.focus();
 
-    if (nextEmptyIndex() === -1) {
-      finishFill();
-    } else {
-      updateFillPrompt();
+    if (array.length >= size) {
+      // Llenado COMPLETO: ya se puede buscar.
+      filling = false;
+      el.fillRow.style.display = "none";
+      el.status.textContent = `Arreglo creado con ${array.length} elementos. Ya puedes buscar.`;
       if (algo === "binary") warnIfUnsorted();
       buildSteps();
+    } else {
+      updateFillPrompt();
+      renderArray(null);
     }
-  }
-
-  // Terminar el llenado dejando el resto de posiciones vacías.
-  function finishFill() {
-    fill = null;
-    el.fillRow.style.display = "none";
-    const llenas = array.filter((v) => !isEmpty(v)).length;
-    el.status.textContent = `Arreglo listo: ${llenas}/${size} posiciones con valor. Puedes buscar aunque haya huecos.`;
-    if (algo === "binary") warnIfUnsorted();
-    buildSteps();
   }
 
   function cancelFill() {
-    fill = null;
+    // Cancelar deja el arreglo vacío (incompleto = no utilizable).
+    filling = false;
+    array = [];
+    size = 0;
     el.fillRow.style.display = "none";
     el.status.textContent = "Creación de arreglo cancelada.";
-    buildSteps();
+    renderArray(null);
   }
 
-  // --- Eliminar: busca el valor y, al encontrarlo, lo borra con animación ---
+  // --- Eliminar: busca el valor y, al encontrarlo, lo quita (el arreglo encoge) ---
   function startDelete() {
-    const t = numericTarget();
-    if (t === null) {
-      el.status.textContent = "Escribe el valor que quieres eliminar en «Buscar».";
+    const reason = searchBlockedReason();
+    if (reason) {
+      el.status.textContent = reason;
       return;
     }
-    if (array.length === 0) {
-      el.status.textContent = "No hay arreglo. Crea uno primero.";
-      return;
-    }
-    // Recalculamos los pasos para el objetivo actual.
     buildSteps();
     const result = steps[steps.length - 1].found;
-    pendingDeleteIndex = result; // null si no está (no se borra nada)
+    pendingDeleteIndex = result;
     focusTitle();
     player.reset();
     player.play();
     el.play.textContent = "⏸ Pausa";
     if (result === null) {
-      el.status.textContent = `El valor ${t} no está en el arreglo, no hay nada que eliminar.`;
+      el.status.textContent = `El valor ${numericTarget()} no está en el arreglo, no hay nada que eliminar.`;
     }
   }
 
-  // Anima el borrado de una celda y luego la deja vacía (null).
+  // Anima el borrado de la celda y luego hace splice (los demás se corren).
   function animateDelete(index) {
-    // Buscar la celda visible correspondiente.
     const cell = el.viz.querySelector(`.cell[data-index="${index}"]`);
     const doRemove = () => {
-      array[index] = null; // queda como hueco
-      el.status.textContent = `Valor en la posición ${index} eliminado. Ahora esa casilla está vacía.`;
+      array.splice(index, 1); // quita el elemento; el resto se corre a la izquierda
+      size = array.length;
+      el.status.textContent = `Elemento en la posición ${index} eliminado. El arreglo ahora tiene ${array.length} elementos.`;
       buildSteps();
     };
     if (!cell) {
@@ -421,12 +424,63 @@ export function renderSequentialBinary(container) {
   }
 
   function warnIfUnsorted() {
-    const vals = array.filter((v) => !isEmpty(v));
-    const sorted = vals.every((v, i) => i === 0 || vals[i - 1] <= v);
-    if (!sorted) {
+    if (!isSorted()) {
       el.status.textContent =
-        "⚠ La búsqueda binaria requiere valores ordenados. Pulsa «Ordenar» para corregirlo.";
+        "⚠ La búsqueda binaria requiere el arreglo ordenado. Pulsa «Ordenar» para corregirlo.";
     }
+  }
+
+  // --- Guardar / Cargar JSON ---
+  function saveJSON() {
+    if (array.length === 0) {
+      el.status.textContent = "No hay nada que guardar: el arreglo está vacío.";
+      return;
+    }
+    const data = {
+      type: "algovisual.array",
+      version: 1,
+      algo,
+      array,
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "arreglo.json";
+    a.click();
+    URL.revokeObjectURL(url);
+    el.status.textContent = `Arreglo guardado (${array.length} elementos) en «arreglo.json».`;
+  }
+
+  function loadJSONFile(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(reader.result);
+        // Aceptamos tanto nuestro formato {array:[...]} como un array simple.
+        const loaded = Array.isArray(data) ? data : data.array;
+        if (!Array.isArray(loaded) || loaded.some((n) => typeof n !== "number")) {
+          throw new Error("formato");
+        }
+        array = loaded.slice();
+        size = array.length;
+        filling = false;
+        el.fillRow.style.display = "none";
+        el.sizeInput.value = size;
+        el.status.textContent = `Arreglo cargado desde JSON (${size} elementos).`;
+        if (algo === "binary") warnIfUnsorted();
+        buildSteps();
+      } catch {
+        el.status.textContent =
+          "No se pudo leer el JSON. Debe ser un arreglo de números o {\"array\": [...]}.";
+      }
+    };
+    reader.onerror = () => {
+      el.status.textContent = "Error al leer el archivo.";
+    };
+    reader.readAsText(file);
   }
 
   // --- Eventos ---
@@ -443,35 +497,41 @@ export function renderSequentialBinary(container) {
 
   el.create.addEventListener("click", startFill);
   el.fillAdd.addEventListener("click", addFillValue);
-  el.fillFinish.addEventListener("click", finishFill);
   el.fillCancel.addEventListener("click", cancelFill);
   el.fillInput.addEventListener("keydown", (e) => e.key === "Enter" && addFillValue());
 
   el.targetInput.addEventListener("input", () => {
     target = el.targetInput.value;
-    buildSteps();
+    if (!filling && array.length) buildSteps();
   });
 
   el.sort.addEventListener("click", () => {
-    // Ordenamos solo los valores reales y los reubicamos al inicio;
-    // los huecos quedan al final.
-    const vals = array.filter((v) => !isEmpty(v)).sort((a, b) => a - b);
-    array = vals.concat(new Array(array.length - vals.length).fill(null));
+    if (filling) {
+      el.status.textContent = "Termina de llenar el arreglo antes de ordenarlo.";
+      return;
+    }
+    array.sort((a, b) => a - b);
+    el.status.textContent = "Arreglo ordenado de forma ascendente.";
     buildSteps();
   });
 
   el.random.addEventListener("click", () => {
     const n = parseInt(el.sizeInput.value, 10);
     const count = Number.isNaN(n) || n < 1 ? 10 : n;
-    const set = new Set();
-    while (set.size < count) set.add(Math.floor(Math.random() * 99) + 1);
-    array = [...set];
-    size = array.length;
+    // Rango dinámico: al menos el doble de la cantidad pedida, para no colgarse
+    // al generar valores (antes el rango fijo 1..99 causaba bucle infinito con
+    // 100+ elementos únicos).
+    const maxVal = Math.max(99, count * 2);
+    array = Array.from(
+      { length: count },
+      () => Math.floor(Math.random() * maxVal) + 1
+    );
+    size = count;
+    filling = false;
     if (algo === "binary") array.sort((a, b) => a - b);
     el.sizeInput.value = size;
     target = array[Math.floor(Math.random() * array.length)];
     el.targetInput.value = target;
-    fill = null;
     el.fillRow.style.display = "none";
     el.status.textContent = `Arreglo aleatorio creado con ${size} elementos.`;
     buildSteps();
@@ -481,28 +541,37 @@ export function renderSequentialBinary(container) {
     array = [];
     size = 0;
     target = "";
+    filling = false;
     el.sizeInput.value = "";
     el.targetInput.value = "";
-    fill = null;
     el.fillRow.style.display = "none";
     el.status.textContent = "Arreglo vaciado.";
-    buildSteps();
+    renderArray(null);
+  });
+
+  el.save.addEventListener("click", saveJSON);
+  el.load.addEventListener("click", () => el.loadInput.click());
+  el.loadInput.addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (file) loadJSONFile(file);
+    e.target.value = ""; // permite recargar el mismo archivo
   });
 
   el.play.addEventListener("click", () => {
     if (player.isPlaying()) {
       player.pause();
       el.play.textContent = "▶ Buscar";
-    } else {
-      if (numericTarget() === null) {
-        el.status.textContent = "Escribe un valor en «Buscar» antes de reproducir.";
-        return;
-      }
-      pendingDeleteIndex = null; // una reproducción normal no borra nada
-      focusTitle(); // El foco se queda en el título; la página no se mueve.
-      player.play();
-      el.play.textContent = "⏸ Pausa";
+      return;
     }
+    const reason = searchBlockedReason();
+    if (reason) {
+      el.status.textContent = reason;
+      return;
+    }
+    pendingDeleteIndex = null;
+    focusTitle();
+    player.play();
+    el.play.textContent = "⏸ Pausa";
   });
   el.delete.addEventListener("click", startDelete);
   el.next.addEventListener("click", () => player.next());
@@ -512,7 +581,7 @@ export function renderSequentialBinary(container) {
 
   // --- Inicialización (arreglo VACÍO por defecto) ---
   renderComplexity();
-  buildSteps();
+  renderArray(null);
 
   // Función de limpieza (detiene el temporizador al cambiar de módulo).
   return () => player.pause();
