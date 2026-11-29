@@ -9,7 +9,7 @@ universitarios.
 | Bloque | Tema | Estado |
 | --- | --- | --- |
 | 1. Búsqueda | Secuencial y binaria | ✅ Disponible |
-| 1. Búsqueda | Hashing y colisiones (parte 1) | ✅ Disponible |
+| 1. Búsqueda | Hashing y colisiones | ✅ Disponible |
 | 1. Búsqueda | Búsquedas por residuos, árboles digitales | ⏳ Planificado |
 | 1. Búsqueda | Índices para archivos | ⏳ Planificado |
 | 2. Grafos | Definiciones, recorridos, representaciones | ⏳ Planificado |
@@ -38,9 +38,13 @@ universitarios.
 
 - Tabla hash interactiva (array de cubetas) donde se insertan y buscan claves.
 - **Funciones hash** seleccionables: módulo (`k mod M`), cuadrado (mid-square),
-  truncamiento.
-- **Estrategias de colisión**: encadenamiento (listas por cubeta) y
-  reasignación por sondeo lineal (direccionamiento abierto).
+  truncamiento y binaria por bits (`k` en base 2, se usan los ⌈log₂M⌉ bits
+  bajos; el detalle muestra la clave en binario).
+- **Estrategias de colisión**: encadenamiento (listas por cubeta), reasignación
+  por sondeo lineal (direccionamiento abierto) y arreglos anidados (sub-arreglo
+  de capacidad fija por cubeta, con overflow al llenarse).
+- **Panel comparativo** de estrategias: complejidad teórica (promedio y peor
+  caso) junto a los accesos promedio y peor caso medidos en la tabla actual.
 - Animación paso a paso del sondeo y de las colisiones, con el detalle del
   cálculo de la función hash. La vista se enfoca en la cubeta operada y vuelve
   arriba al terminar.
@@ -58,8 +62,6 @@ universitarios.
 - La lista de encadenamiento se muestra en horizontal y baja de fila al llenarse.
 - Estadísticas en vivo: número de elementos, factor de carga (α) y colisiones
   acumuladas.
-- Parte 2 (planificada): conversión de bases / hashing binario, arreglos
-  anidados como estrategia de colisión y panel comparativo de tiempos de acceso.
 
 ## Cómo ejecutarlo
 

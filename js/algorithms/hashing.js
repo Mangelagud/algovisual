@@ -39,6 +39,8 @@ export function computeHash(key, M, fn) {
       return midSquareHash(key, M);
     case "truncation":
       return truncationHash(key, M);
+    case "binary":
+      return binaryHash(key, M);
     case "mod":
     default:
       return modHash(key, M);
@@ -75,6 +77,26 @@ function truncationHash(key, M) {
   return {
     index,
     detail: `h(${key}): últimos ${take} díg. = "${trunc}" (${truncNum}); ${truncNum} mod ${M} = ${index}`,
+  };
+}
+
+/**
+ * Hash binario por bits: se toma la clave en base 2 y se usan los `b` bits
+ * menos significativos como índice, donde b = ceil(log2(M)). Equivale a
+ * (k mod 2^b), ajustado con mod M por si 2^b > M.
+ * Muestra la representación binaria resaltando los bits usados.
+ */
+function binaryHash(key, M) {
+  const b = Math.max(1, Math.ceil(Math.log2(M))); // bits necesarios para M cubetas
+  const bin = key.toString(2);
+  const padded = bin.padStart(b, "0");
+  const lowBits = padded.slice(-b); // b bits menos significativos
+  const raw = parseInt(lowBits, 2);
+  const index = raw % M;
+  return {
+    index,
+    detail: `h(${key}): ${key}₁₀ = ${bin}₂; ${b} bits bajos = ${lowBits}₂ = ${raw}; ${raw} mod ${M} = ${index}`,
+    binary: { full: bin, bits: b, lowBits },
   };
 }
 
@@ -118,6 +140,28 @@ export function insertSteps(table, key, fn) {
         : `La cubeta ${home} está libre. Colocamos ${key}.`,
     });
     return { steps, result: { index: home, collided } };
+  }
+
+  if (strategy === "nested") {
+    const cap = table.nestedCap || 4;
+    const sub = buckets[home] || []; // array de claves (tamaño variable, tope cap)
+    if (sub.length >= cap) {
+      steps.push({
+        probe: home, home, placed: null, chainPos: null, collided: true,
+        hashDetail: detail,
+        message: `El sub-arreglo de la cubeta ${home} está lleno (capacidad ${cap}): overflow, no se pudo insertar ${key}.`,
+      });
+      return { steps, result: { index: home, collided: true, overflow: true } };
+    }
+    const collided = sub.length > 0;
+    steps.push({
+      probe: home, home, placed: home, chainPos: sub.length, collided,
+      hashDetail: detail,
+      message: collided
+        ? `La cubeta ${home} ya tiene ${sub.length} elemento(s): colisión. Guardamos ${key} en la ranura ${sub.length} de su sub-arreglo.`
+        : `La cubeta ${home} está libre. Guardamos ${key} en la ranura 0 de su sub-arreglo.`,
+    });
+    return { steps, result: { index: home, slot: sub.length, collided } };
   }
 
   // Direccionamiento abierto con sondeo lineal.
@@ -185,8 +229,9 @@ export function searchSteps(table, key, fn) {
     message: `Buscar ${key}: empezamos por su cubeta hogar ${home}.`,
   });
 
-  if (strategy === "chaining") {
+  if (strategy === "chaining" || strategy === "nested") {
     const list = buckets[home] || [];
+    const contName = strategy === "nested" ? "sub-arreglo" : "lista";
     for (let j = 0; j < list.length; j++) {
       const match = list[j] === key;
       steps.push({
@@ -197,8 +242,8 @@ export function searchSteps(table, key, fn) {
         collided: false,
         hashDetail: detail,
         message: match
-          ? `Encontrado ${key} en la cubeta ${home}, posición ${j} de la lista.`
-          : `Posición ${j} de la cubeta ${home} tiene ${list[j]}, no coincide. Seguimos en la lista.`,
+          ? `Encontrado ${key} en la cubeta ${home}, ranura ${j} del ${contName}.`
+          : `Ranura ${j} de la cubeta ${home} tiene ${list[j]}, no coincide. Seguimos en el ${contName}.`,
       });
       if (match) return { steps, result: { index: home, chainPos: j, found: true } };
     }
@@ -209,7 +254,7 @@ export function searchSteps(table, key, fn) {
       chainPos: null,
       collided: false,
       hashDetail: detail,
-      message: `${key} no está en la lista de la cubeta ${home}.`,
+      message: `${key} no está en el ${contName} de la cubeta ${home}.`,
     });
     return { steps, result: { found: false } };
   }
@@ -264,7 +309,7 @@ export function searchSteps(table, key, fn) {
 export function keyExists(table, key) {
   const { M, strategy, buckets, fn } = table;
   const { index: home } = computeHash(key, M, fn || "mod");
-  if (strategy === "chaining") {
+  if (strategy === "chaining" || strategy === "nested") {
     return (buckets[home] || []).includes(key);
   }
   for (let step = 0; step < M; step++) {
@@ -299,8 +344,9 @@ export function deleteSteps(table, key, fn) {
     message: `Eliminar ${key}: su cubeta hogar es ${home}.`,
   });
 
-  if (strategy === "chaining") {
+  if (strategy === "chaining" || strategy === "nested") {
     const list = buckets[home] || [];
+    const contName = strategy === "nested" ? "sub-arreglo" : "lista";
     for (let j = 0; j < list.length; j++) {
       const match = list[j] === key;
       steps.push({
@@ -309,8 +355,8 @@ export function deleteSteps(table, key, fn) {
         deleting: match ? home : null, // rojo: nodo que se va a eliminar
         hashDetail: detail,
         message: match
-          ? `Encontrado ${key} en la cubeta ${home}, posición ${j}. Lo eliminamos y los siguientes se corren.`
-          : `Posición ${j} tiene ${list[j]}, no coincide. Seguimos recorriendo la lista.`,
+          ? `Encontrado ${key} en la cubeta ${home}, ranura ${j}. Lo eliminamos y los siguientes se corren.`
+          : `Ranura ${j} tiene ${list[j]}, no coincide. Seguimos recorriendo el ${contName}.`,
       });
       if (match) {
         return {
@@ -322,7 +368,7 @@ export function deleteSteps(table, key, fn) {
     steps.push({
       probe: home, home, placed: null, chainPos: null, collided: false,
       hashDetail: detail,
-      message: `${key} no está en la cubeta ${home}: nada que eliminar.`,
+      message: `${key} no está en el ${contName} de la cubeta ${home}.`,
     });
     return { steps, result: { found: false, ops: [] } };
   }

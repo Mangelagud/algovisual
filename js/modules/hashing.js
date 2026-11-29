@@ -14,22 +14,25 @@ import {
   searchSteps,
   deleteSteps,
   keyExists,
+  computeHash,
 } from "../algorithms/hashing.js";
 
 export function renderHashing(container) {
   // --- Estado ---
   let M = 11; // tamaño de la tabla (primo => mejor dispersión con mod)
-  let fn = "mod"; // mod | mid-square | truncation
-  let strategy = "chaining"; // chaining | linear
+  let fn = "mod"; // mod | mid-square | truncation | binary
+  let strategy = "chaining"; // chaining | linear | nested
   let keySize = 2; // dígitos por clave
+  let nestedCap = 4; // capacidad del sub-arreglo en la estrategia "nested"
   let buckets = emptyBuckets();
   let count = 0; // número de claves almacenadas
   let collisions = 0; // colisiones acumuladas
 
   function emptyBuckets() {
-    return strategy === "chaining"
-      ? Array.from({ length: M }, () => [])
-      : Array.from({ length: M }, () => null);
+    // chaining y nested usan arrays por cubeta; linear usa una celda.
+    return strategy === "linear"
+      ? Array.from({ length: M }, () => null)
+      : Array.from({ length: M }, () => []);
   }
 
   container.innerHTML = `
@@ -48,12 +51,14 @@ export function renderHashing(container) {
             <option value="mod">Módulo (k mod M)</option>
             <option value="mid-square">Cuadrado (mid-square)</option>
             <option value="truncation">Truncamiento</option>
+            <option value="binary">Binaria (bits)</option>
           </select>
         </label>
         <label>Colisiones:
           <select class="select" id="strategy">
             <option value="chaining">Encadenamiento</option>
             <option value="linear">Reasignación (sondeo lineal)</option>
+            <option value="nested">Arreglos anidados</option>
           </select>
         </label>
         <label>Tamaño tabla (M):
@@ -61,6 +66,9 @@ export function renderHashing(container) {
         </label>
         <label>Dígitos de clave:
           <input class="input" id="key-size-input" type="number" min="1" max="9" style="width:70px" value="2" />
+        </label>
+        <label id="cap-label" style="display:none;">Capacidad sub-arreglo:
+          <input class="input" id="cap-input" type="number" min="1" max="8" style="width:70px" value="4" />
         </label>
         <button class="btn secondary" id="rebuild">Reiniciar tabla</button>
       </div>
@@ -119,6 +127,12 @@ export function renderHashing(container) {
         <div id="info"></div>
       </section>
     </div>
+
+    <section class="panel">
+      <h3 style="margin-top:0;">Comparativa de estrategias de colisión</h3>
+      <p class="hint">La fila resaltada es la estrategia activa. Las columnas de «accesos» muestran los valores medidos en tu tabla actual; la complejidad es teórica (α = factor de carga).</p>
+      <div id="comparison"></div>
+    </section>
   `;
 
   const el = {
@@ -127,6 +141,9 @@ export function renderHashing(container) {
     strategy: container.querySelector("#strategy"),
     mInput: container.querySelector("#m-input"),
     keySizeInput: container.querySelector("#key-size-input"),
+    capLabel: container.querySelector("#cap-label"),
+    capInput: container.querySelector("#cap-input"),
+    comparison: container.querySelector("#comparison"),
     rebuild: container.querySelector("#rebuild"),
     keyInput: container.querySelector("#key-input"),
     insert: container.querySelector("#insert"),
@@ -222,7 +239,34 @@ export function renderHashing(container) {
         else if (step.home === i) bucket.classList.add("home");
       }
 
-      const content = strategy === "chaining" ? src[i] : bucketAsList(src[i]);
+      const isListLike = strategy === "chaining" || strategy === "nested";
+      const content = isListLike ? (src[i] || []) : bucketAsList(src[i]);
+
+      if (strategy === "nested") {
+        // Mini-rejilla de ranuras fijas (capacidad nestedCap).
+        bucket.classList.add("nested-bucket");
+        if (content.length === 0) bucket.classList.add("empty");
+        for (let slot = 0; slot < nestedCap; slot++) {
+          const filled = slot < content.length;
+          const keyEl = document.createElement("span");
+          keyEl.className = "hash-key slot";
+          if (!filled) {
+            keyEl.classList.add("slot-empty");
+            keyEl.textContent = "·";
+          } else {
+            if (step && step.deleting === i && step.chainPos === slot) keyEl.classList.add("deleting");
+            else if (step && step.placed === i && step.chainPos === slot) keyEl.classList.add("active");
+            else if (step && step.probe === i && step.chainPos === slot) keyEl.classList.add("comparing");
+            else if (step && step.probe === i && typeof step.chainPos === "number" && slot < step.chainPos) keyEl.classList.add("dim");
+            keyEl.textContent = formatKey(content[slot]);
+          }
+          bucket.appendChild(keyEl);
+        }
+        row.appendChild(bucket);
+        el.table.appendChild(row);
+        continue;
+      }
+
       if (!content || content.length === 0) {
         bucket.classList.add("empty");
         bucket.innerHTML = `<span class="hash-empty-label">vacía</span>`;
@@ -303,13 +347,98 @@ export function renderHashing(container) {
       mod: "<strong>Módulo:</strong> h(k) = k mod M. Simple y rápida; M primo mejora la dispersión.",
       "mid-square": "<strong>Mid-square:</strong> se eleva la clave al cuadrado y se toman dígitos centrales, luego mod M. Mezcla bien los bits de la clave.",
       truncation: "<strong>Truncamiento:</strong> se toman algunos dígitos de la clave (aquí los menos significativos) y mod M. Muy rápida pero puede dispersar mal si esos dígitos se repiten.",
+      binary: "<strong>Binaria (bits):</strong> se usa la clave en base 2 y se toman sus b = ⌈log₂M⌉ bits menos significativos (equivale a k mod 2ᵇ). El detalle muestra la clave en binario.",
     }[fn];
     const stratText = {
       chaining: "<strong>Encadenamiento:</strong> cada cubeta guarda una lista. Las colisiones se añaden a la lista; el factor de carga puede superar 1. Acceso promedio O(1 + α).",
       linear: "<strong>Sondeo lineal:</strong> si la cubeta está ocupada, se prueba la siguiente (circular). No usa memoria extra, pero sufre <em>agrupamiento</em>; requiere α < 1.",
+      nested: `<strong>Arreglos anidados:</strong> cada cubeta tiene un sub-arreglo de capacidad fija (${nestedCap}). Las colisiones ocupan ranuras del sub-arreglo; si se llena, hay <em>overflow</em>. Acceso contiguo en memoria (buena localidad).`,
     }[strategy];
     el.info.innerHTML = `<p>${fnText}</p><p>${stratText}</p>
       <p class="hint">Factor de carga α = elementos / M. Cuanto mayor, más colisiones.</p>`;
+  }
+
+  // --- Panel comparativo de tiempos de acceso ---
+  // Mide, sobre la tabla ACTUAL, el promedio y el peor caso de accesos
+  // (comparaciones/sondeos) de una búsqueda EXITOSA para cada estrategia.
+  function accessMetrics() {
+    // Accesos para encontrar cada clave según la estrategia.
+    const perKey = []; // número de accesos por clave almacenada
+    if (strategy === "linear") {
+      for (let i = 0; i < M; i++) {
+        const v = buckets[i];
+        if (v === null || v === undefined) continue;
+        const { index: h } = computeHashLocal(v);
+        // distancia circular desde el hogar hasta la posición actual + 1
+        perKey.push(((i - h + M) % M) + 1);
+      }
+    } else {
+      // chaining / nested: accesos = posición dentro de la lista + 1
+      for (let i = 0; i < M; i++) {
+        const list = buckets[i] || [];
+        for (let j = 0; j < list.length; j++) perKey.push(j + 1);
+      }
+    }
+    if (perKey.length === 0) return { avg: 0, worst: 0, n: 0 };
+    const avg = perKey.reduce((a, b) => a + b, 0) / perKey.length;
+    const worst = Math.max(...perKey);
+    return { avg, worst, n: perKey.length };
+  }
+
+  function computeHashLocal(k) {
+    return computeHash(k, M, fn);
+  }
+
+  function renderComparison() {
+    const alpha = (count / M);
+    const m = accessMetrics();
+    const rows = [
+      {
+        key: "chaining",
+        name: "Encadenamiento",
+        avgT: "O(1 + α)",
+        worstT: "O(n)",
+      },
+      {
+        key: "linear",
+        name: "Sondeo lineal",
+        avgT: "O(1/(1−α))*",
+        worstT: "O(n)",
+      },
+      {
+        key: "nested",
+        name: `Arreglos anidados (cap ${nestedCap})`,
+        avgT: "O(1 + α)",
+        worstT: `O(${nestedCap})`,
+      },
+    ];
+    const body = rows
+      .map((r) => {
+        const active = r.key === strategy;
+        const avgReal = active && m.n ? m.avg.toFixed(2) : "—";
+        const worstReal = active && m.n ? m.worst : "—";
+        return `<tr style="${active ? "background:rgba(79,156,255,0.12);" : ""}">
+          <td>${r.name}${active ? " <strong>(activa)</strong>" : ""}</td>
+          <td><code>${r.avgT}</code></td>
+          <td><code>${r.worstT}</code></td>
+          <td>${avgReal}</td>
+          <td>${worstReal}</td>
+        </tr>`;
+      })
+      .join("");
+    el.comparison.innerHTML = `
+      <table class="complexity-table">
+        <tr>
+          <th>Estrategia</th>
+          <th>Acceso promedio (teórico)</th>
+          <th>Peor caso (teórico)</th>
+          <th>Accesos promedio (medido)</th>
+          <th>Peor caso (medido)</th>
+        </tr>
+        ${body}
+      </table>
+      <p class="hint">Estado actual: α = ${alpha.toFixed(2)} · elementos = ${count} · M = ${M}.
+      *En sondeo lineal el promedio para búsqueda exitosa es ≈ ½(1 + 1/(1−α)). Los valores «medidos» corresponden solo a la estrategia activa.</p>`;
   }
 
   // --- Reproductor ---
@@ -356,6 +485,7 @@ export function renderHashing(container) {
     el.strategy.disabled = animating || hasData;
     el.mInput.disabled = animating || hasData;
     el.keySizeInput.disabled = animating || hasData;
+    el.capInput.disabled = animating || hasData;
     el.fn.title = hasData
       ? "No se puede cambiar la función con datos en la tabla. Reinicia la tabla."
       : "";
@@ -381,7 +511,7 @@ export function renderHashing(container) {
   }
 
   function tableState() {
-    return { M, strategy, buckets, fn };
+    return { M, strategy, buckets, fn, nestedCap };
   }
 
   // --- Operaciones ---
@@ -398,7 +528,11 @@ export function renderHashing(container) {
         el.status.textContent = `La tabla está llena (α = ${(count / M).toFixed(2)}). No se insertó ${key}.`;
         return;
       }
-      if (strategy === "chaining") {
+      if (result.overflow) {
+        el.status.textContent = `El sub-arreglo de la cubeta ${result.index} está lleno (capacidad ${nestedCap}). No se insertó ${key}.`;
+        return;
+      }
+      if (strategy === "chaining" || strategy === "nested") {
         buckets[result.index].push(key);
       } else {
         buckets[result.index] = key;
@@ -406,6 +540,7 @@ export function renderHashing(container) {
       count++;
       if (result.collided) collisions++;
       renderStats();
+      renderComparison();
       renderTable(null);
     };
     startAnimation();
@@ -438,6 +573,7 @@ export function renderHashing(container) {
         }
         count = Math.max(0, count - 1);
         renderStats();
+        renderComparison();
         renderTable(null);
       };
       setTimeout(applyRemoval, 150);
@@ -465,8 +601,14 @@ export function renderHashing(container) {
       el.status.textContent = "Los dígitos de clave deben estar entre 1 y 9.";
       return;
     }
+    const cap = parseInt(el.capInput.value, 10);
+    if (el.strategy.value === "nested" && (Number.isNaN(cap) || cap < 1 || cap > 8)) {
+      el.status.textContent = "La capacidad del sub-arreglo debe estar entre 1 y 8.";
+      return;
+    }
     M = m;
     keySize = k;
+    nestedCap = Number.isNaN(cap) ? 4 : cap;
     fn = el.fn.value;
     strategy = el.strategy.value;
     buckets = emptyBuckets();
@@ -481,8 +623,14 @@ export function renderHashing(container) {
     el.counter.textContent = "";
     renderStats();
     renderInfo();
+    renderComparison();
     renderTable(null);
     lockConfig(false); // tabla vacía => controles de config habilitados
+  }
+
+  // Muestra/oculta el campo de capacidad según la estrategia seleccionada.
+  function toggleCapField() {
+    el.capLabel.style.display = el.strategy.value === "nested" ? "" : "none";
   }
 
   // --- Eventos ---
@@ -492,7 +640,11 @@ export function renderHashing(container) {
   });
   el.strategy.addEventListener("change", () => {
     // Cambiar de estrategia solo es posible con la tabla vacía; reconstruye.
+    toggleCapField();
     rebuild();
+  });
+  el.capInput.addEventListener("change", () => {
+    if (strategy === "nested") rebuild();
   });
   el.rebuild.addEventListener("click", rebuild);
 
@@ -535,8 +687,10 @@ export function renderHashing(container) {
   el.speed.addEventListener("change", () => player.setSpeed(parseInt(el.speed.value, 10)));
 
   // --- Inicialización ---
+  toggleCapField();
   renderInfo();
   renderStats();
+  renderComparison();
   renderTable(null);
   lockConfig(false);
 

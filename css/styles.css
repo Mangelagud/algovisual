@@ -252,6 +252,11 @@ label { color: var(--text-dim); font-size: 0.85rem; }
 .hash-key.comparing { border-color: var(--compare); background: rgba(255,176,32,0.28); transform: scale(1.1); }
 .hash-key.deleting { border-color: var(--bad); background: rgba(255,92,108,0.35); transform: scale(1.1); }
 .hash-key.dim { opacity: 0.45; }
+
+/* Arreglos anidados: mini-rejilla de ranuras fijas */
+.nested-bucket { gap: 0.3rem; }
+.hash-key.slot { border-style: solid; border-color: var(--border); background: var(--surface); }
+.hash-key.slot.slot-empty { border-style: dashed; opacity: 0.4; color: var(--text-dim); }
 .chain-arrow { color: var(--text-dim); font-size: 0.8rem; }
 .hash-empty-label { color: var(--text-dim); font-size: 0.8rem; font-style: italic; }
 
