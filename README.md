@@ -9,7 +9,7 @@ universitarios.
 | Bloque | Tema | Estado |
 | --- | --- | --- |
 | 1. Búsqueda | Secuencial y binaria | ✅ Disponible |
-| 1. Búsqueda | Hashing y colisiones | ⏳ Planificado |
+| 1. Búsqueda | Hashing y colisiones (parte 1) | ✅ Disponible |
 | 1. Búsqueda | Búsquedas por residuos, árboles digitales | ⏳ Planificado |
 | 1. Búsqueda | Índices para archivos | ⏳ Planificado |
 | 2. Grafos | Definiciones, recorridos, representaciones | ⏳ Planificado |
@@ -33,6 +33,20 @@ universitarios.
 - **Guardar / Cargar JSON**: exporta el arreglo a un archivo `.json` y vuelve a
   cargarlo. Formato aceptado: `{ "array": [1, 2, 3] }` o un arreglo simple
   `[1, 2, 3]`.
+
+### Módulo de hashing y colisiones
+
+- Tabla hash interactiva (array de cubetas) donde se insertan y buscan claves.
+- **Funciones hash** seleccionables: módulo (`k mod M`), cuadrado (mid-square),
+  truncamiento.
+- **Estrategias de colisión**: encadenamiento (listas por cubeta) y
+  reasignación por sondeo lineal (direccionamiento abierto).
+- Animación paso a paso del sondeo y de las colisiones, con el detalle del
+  cálculo de la función hash.
+- Estadísticas en vivo: número de elementos, factor de carga (α) y colisiones
+  acumuladas.
+- Parte 2 (planificada): conversión de bases / hashing binario, arreglos
+  anidados como estrategia de colisión y panel comparativo de tiempos de acceso.
 
 ## Cómo ejecutarlo
 

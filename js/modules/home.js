@@ -9,19 +9,24 @@ export function renderHome(container) {
       <p>
         Un aplicativo educativo para aprender <strong>algoritmos de búsqueda</strong>
         y <strong>grafos</strong> mediante visualizaciones interactivas paso a paso.
-        Pensado para estudiantes universitarios: cada módulo combina la animación,
-        el pseudocódigo y el análisis de complejidad.
+        Pensado para estudiantes universitarios: cada módulo combina la animación
+        y el análisis de complejidad.
       </p>
 
       <h3>Módulos disponibles</h3>
       <div class="grid-2">
         <div class="panel" style="margin:0;">
-          <h3 style="margin-top:0;">1. Algoritmos de búsqueda</h3>
-          <p>Búsqueda secuencial y binaria con visualización paso a paso sobre un arreglo.</p>
+          <h3 style="margin-top:0;">Búsqueda secuencial y binaria</h3>
+          <p>Visualización paso a paso de la búsqueda secuencial y binaria sobre un arreglo.</p>
           <button class="btn" data-goto="sequential-binary">Abrir módulo →</button>
         </div>
+        <div class="panel" style="margin:0;">
+          <h3 style="margin-top:0;">Hashing y colisiones</h3>
+          <p>Tabla hash interactiva: funciones (módulo, cuadrado, truncamiento) y colisiones (encadenamiento o sondeo lineal).</p>
+          <button class="btn" data-goto="hashing">Abrir módulo →</button>
+        </div>
         <div class="panel" style="margin:0; opacity:0.6;">
-          <h3 style="margin-top:0;">2. Grafos</h3>
+          <h3 style="margin-top:0;">Grafos</h3>
           <p>Grafos y árboles editables, recorridos y más. En construcción.</p>
           <button class="btn secondary" disabled>Próximamente</button>
         </div>
