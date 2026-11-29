@@ -42,7 +42,20 @@ universitarios.
 - **Estrategias de colisión**: encadenamiento (listas por cubeta) y
   reasignación por sondeo lineal (direccionamiento abierto).
 - Animación paso a paso del sondeo y de las colisiones, con el detalle del
-  cálculo de la función hash.
+  cálculo de la función hash. La vista se enfoca en la cubeta operada y vuelve
+  arriba al terminar.
+- **Insertar, buscar y eliminar** claves. La búsqueda recorre visiblemente cada
+  elemento en colisión (nodos de la cadena o cubetas sondeadas).
+- No se permiten **claves repetidas**.
+- Al eliminar en **sondeo lineal** se aplica el reacomodo (rehash del grupo
+  contiguo, algoritmo de Knuth) para que las claves desplazadas por colisión
+  ocupen el hueco y la búsqueda no se rompa. En encadenamiento, los siguientes
+  de la lista se corren.
+- No se puede cambiar la función hash ni la estrategia de colisión mientras la
+  tabla tiene datos (hay que reiniciarla).
+- Tablas grandes (M > 30): se muestran las primeras y últimas cubetas y las
+  implicadas en la operación; el resto se colapsa.
+- La lista de encadenamiento se muestra en horizontal y baja de fila al llenarse.
 - Estadísticas en vivo: número de elementos, factor de carga (α) y colisiones
   acumuladas.
 - Parte 2 (planificada): conversión de bases / hashing binario, arreglos

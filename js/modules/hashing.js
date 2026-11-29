@@ -9,7 +9,12 @@
  */
 
 import { StepPlayer } from "../engine.js";
-import { insertSteps, searchSteps } from "../algorithms/hashing.js";
+import {
+  insertSteps,
+  searchSteps,
+  deleteSteps,
+  keyExists,
+} from "../algorithms/hashing.js";
 
 export function renderHashing(container) {
   // --- Estado ---
@@ -66,6 +71,7 @@ export function renderHashing(container) {
         </label>
         <button class="btn" id="insert">Insertar</button>
         <button class="btn secondary" id="search">Buscar</button>
+        <button class="btn secondary" id="delete">🗑 Eliminar</button>
         <button class="btn secondary" id="random">Insertar aleatoria</button>
       </div>
 
@@ -125,6 +131,7 @@ export function renderHashing(container) {
     keyInput: container.querySelector("#key-input"),
     insert: container.querySelector("#insert"),
     search: container.querySelector("#search"),
+    delete: container.querySelector("#delete"),
     random: container.querySelector("#random"),
     detail: container.querySelector("#detail"),
     table: container.querySelector("#hash-table"),
@@ -144,10 +151,53 @@ export function renderHashing(container) {
   const keyMax = () => Math.pow(10, keySize) - 1;
   const formatKey = (n) => String(n).padStart(keySize, "0");
 
+  const UMBRAL = 30; // si M > UMBRAL, simplificamos la tabla
+
+  // Decide qué índices de cubeta se dibujan (compresión para tablas grandes).
+  function visibleIndices(step) {
+    if (M <= UMBRAL) return Array.from({ length: M }, (_, i) => i);
+    const keep = new Set([0, 1, M - 2, M - 1]); // primeras y últimas
+    // Cubetas con contenido.
+    for (let i = 0; i < M; i++) {
+      const has =
+        strategy === "chaining"
+          ? buckets[i] && buckets[i].length
+          : buckets[i] !== null && buckets[i] !== undefined;
+      if (has) keep.add(i);
+    }
+    // Cubetas implicadas en el paso actual (+ vecinas para dar contexto).
+    if (step) {
+      [step.home, step.probe, step.placed].forEach((idx) => {
+        if (Number.isInteger(idx) && idx >= 0 && idx < M) {
+          keep.add(idx);
+          if (idx > 0) keep.add(idx - 1);
+          if (idx < M - 1) keep.add(idx + 1);
+        }
+      });
+    }
+    const sorted = [...keep].sort((a, b) => a - b);
+    const tokens = [];
+    let prev = -1;
+    for (const idx of sorted) {
+      if (idx > prev + 1) tokens.push("gap");
+      tokens.push(idx);
+      prev = idx;
+    }
+    return tokens;
+  }
+
   // --- Render de la tabla para un paso dado (o null = estado actual) ---
   function renderTable(step) {
     el.table.innerHTML = "";
-    for (let i = 0; i < M; i++) {
+    for (const tok of visibleIndices(step)) {
+      if (tok === "gap") {
+        const row = document.createElement("div");
+        row.className = "hash-row";
+        row.innerHTML = `<div class="hash-index">⋮</div><div class="hash-bucket empty"><span class="hash-empty-label">cubetas vacías omitidas…</span></div>`;
+        el.table.appendChild(row);
+        continue;
+      }
+      const i = tok;
       const row = document.createElement("div");
       row.className = "hash-row";
 
@@ -192,6 +242,15 @@ export function renderHashing(container) {
       row.appendChild(bucket);
       el.table.appendChild(row);
     }
+  }
+
+  // Enfoca (hace scroll a) la cubeta implicada en el paso actual.
+  function focusBucket(step) {
+    if (!step) return;
+    const idx = step.placed ?? step.probe ?? step.home;
+    if (idx === null || idx === undefined) return;
+    const bucket = el.table.querySelector(`.hash-bucket[data-index="${idx}"]`);
+    if (bucket) bucket.scrollIntoView({ behavior: "smooth", block: "center" });
   }
 
   function bucketAsList(v) {
@@ -244,6 +303,8 @@ export function renderHashing(container) {
       el.status.textContent = step.message;
       el.counter.textContent = `Paso ${index + 1} / ${total}`;
       el.play.textContent = player.isPlaying() ? "⏸ Pausa" : "▶ Reproducir";
+      // Enfocar la cubeta que se está operando.
+      focusBucket(step);
     },
     onFinish: () => {
       el.play.textContent = "▶ Reproducir";
@@ -252,11 +313,37 @@ export function renderHashing(container) {
         onDone = null;
         cb();
       }
+      lockConfig(false); // reactivar controles (respetando si hay datos)
+      // Al terminar, volver a la parte de arriba (el título).
+      setTimeout(() => {
+        el.titulo.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 400);
     },
   });
 
   function focusTitle() {
     el.titulo.focus({ preventScroll: true });
+  }
+
+  // Bloquea/desbloquea los controles de configuración mientras corre una
+  // animación, y además bloquea función/estrategia cuando la tabla tiene datos
+  // (no se puede cambiar de función hash ni de método de colisión en una misma
+  // tabla con elementos: hay que reiniciar).
+  function lockConfig(animating) {
+    const hasData = count > 0;
+    el.fn.disabled = animating || hasData;
+    el.strategy.disabled = animating || hasData;
+    el.mInput.disabled = animating || hasData;
+    el.keySizeInput.disabled = animating || hasData;
+    el.fn.title = hasData
+      ? "No se puede cambiar la función con datos en la tabla. Reinicia la tabla."
+      : "";
+    el.strategy.title = el.fn.title;
+    // Botones de operación deshabilitados mientras anima.
+    el.insert.disabled = animating;
+    el.search.disabled = animating;
+    el.delete.disabled = animating;
+    el.random.disabled = animating;
   }
 
   function readKey() {
@@ -272,17 +359,24 @@ export function renderHashing(container) {
     return k;
   }
 
+  function tableState() {
+    return { M, strategy, buckets, fn };
+  }
+
   // --- Operaciones ---
   function doInsert(key) {
-    const table = { M, strategy, buckets };
-    const { steps: s, result } = insertSteps(table, key, fn);
+    // No se permiten claves repetidas.
+    if (keyExists(tableState(), key)) {
+      el.status.textContent = `La clave ${formatKey(key)} ya está en la tabla: no se permiten repetidas.`;
+      return;
+    }
+    const { steps: s, result } = insertSteps(tableState(), key, fn);
     steps = s;
     onDone = () => {
       if (result.full) {
         el.status.textContent = `La tabla está llena (α = ${(count / M).toFixed(2)}). No se insertó ${key}.`;
         return;
       }
-      // Aplicar el cambio real al estado.
       if (strategy === "chaining") {
         buckets[result.index].push(key);
       } else {
@@ -297,14 +391,37 @@ export function renderHashing(container) {
   }
 
   function doSearch(key) {
-    const table = { M, strategy, buckets };
-    const { steps: s } = searchSteps(table, key, fn);
+    const { steps: s } = searchSteps(tableState(), key, fn);
     steps = s;
     onDone = null;
     startAnimation();
   }
 
+  function doDelete(key) {
+    const { steps: s, result } = deleteSteps(tableState(), key, fn);
+    steps = s;
+    onDone = () => {
+      if (!result.found) return;
+      // Aplicar las operaciones calculadas (quitar + reacomodar).
+      for (const op of result.ops) {
+        if (op.type === "chainRemove") {
+          buckets[op.home].splice(op.pos, 1);
+        } else if (op.type === "clear") {
+          buckets[op.index] = null;
+        } else if (op.type === "move") {
+          buckets[op.to] = op.key;
+          if (buckets[op.from] === op.key) buckets[op.from] = null;
+        }
+      }
+      count = Math.max(0, count - 1);
+      renderStats();
+      renderTable(null);
+    };
+    startAnimation();
+  }
+
   function startAnimation() {
+    lockConfig(true);
     player.load(steps);
     focusTitle();
     player.play();
@@ -340,11 +457,18 @@ export function renderHashing(container) {
     renderStats();
     renderInfo();
     renderTable(null);
+    lockConfig(false); // tabla vacía => controles de config habilitados
   }
 
   // --- Eventos ---
-  el.fn.addEventListener("change", () => { fn = el.fn.value; renderInfo(); el.status.textContent = "Función hash cambiada. Reinicia la tabla para empezar limpio si quieres."; });
-  el.strategy.addEventListener("change", rebuild);
+  el.fn.addEventListener("change", () => {
+    fn = el.fn.value;
+    renderInfo();
+  });
+  el.strategy.addEventListener("change", () => {
+    // Cambiar de estrategia solo es posible con la tabla vacía; reconstruye.
+    rebuild();
+  });
   el.rebuild.addEventListener("click", rebuild);
 
   el.insert.addEventListener("click", () => {
@@ -354,6 +478,10 @@ export function renderHashing(container) {
   el.search.addEventListener("click", () => {
     const key = readKey();
     if (key !== null) doSearch(key);
+  });
+  el.delete.addEventListener("click", () => {
+    const key = readKey();
+    if (key !== null) doDelete(key);
   });
   el.keyInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
@@ -385,6 +513,7 @@ export function renderHashing(container) {
   renderInfo();
   renderStats();
   renderTable(null);
+  lockConfig(false);
 
   return () => player.pause();
 }
