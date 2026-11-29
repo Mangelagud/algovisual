@@ -126,6 +126,8 @@ export function renderHashing(container) {
         <span class="stat">Colisiones acumuladas: <strong id="stat-collisions">0</strong></span>
       </div>
 
+      <div id="densities" style="margin:0.5rem 0; display:none;"></div>
+
       <div class="hash-table" id="hash-table"></div>
 
       <div class="controls">
@@ -189,6 +191,7 @@ export function renderHashing(container) {
     statCount: container.querySelector("#stat-count"),
     statLoad: container.querySelector("#stat-load"),
     statCollisions: container.querySelector("#stat-collisions"),
+    densities: container.querySelector("#densities"),
     play: container.querySelector("#play"),
     prev: container.querySelector("#prev"),
     next: container.querySelector("#next"),
@@ -244,25 +247,12 @@ export function renderHashing(container) {
     el.table.innerHTML = "";
     const src = (step && step.snapshot) ? step.snapshot : buckets;
 
-    // Encabezado con índices de columna (solo en arreglos anidados).
+    // Arreglos anidados: layout en COLUMNAS verticales (cada cubeta es una
+    // columna; los datos se apilan de arriba hacia abajo y el desborde sigue
+    // hacia abajo). Se renderiza aparte y salimos.
     if (strategy === "nested") {
-      const header = document.createElement("div");
-      header.className = "hash-row hash-header";
-      header.innerHTML = `<div class="hash-index" title="Cubeta">#</div>`;
-      const cols = document.createElement("div");
-      cols.className = "hash-bucket nested-bucket header-cols";
-      for (let slot = 0; slot < nestedCap; slot++) {
-        const c = document.createElement("span");
-        c.className = "hash-key slot col-head";
-        c.textContent = slot;
-        cols.appendChild(c);
-      }
-      const of = document.createElement("span");
-      of.className = "col-head overflow-head";
-      of.textContent = "desborde →";
-      cols.appendChild(of);
-      header.appendChild(cols);
-      el.table.appendChild(header);
+      renderNestedColumns(step, src);
+      return;
     }
 
     for (const tok of visibleIndices(step)) {
@@ -295,56 +285,7 @@ export function renderHashing(container) {
         else if (step.home === i) bucket.classList.add("home");
       }
 
-      const isListLike = strategy === "chaining" || strategy === "nested";
-      const content = isListLike ? (src[i] || []) : bucketAsList(src[i]);
-
-      if (strategy === "nested") {
-        // Mini-rejilla de ranuras fijas (capacidad nestedCap) + zona overflow.
-        bucket.classList.add("nested-bucket");
-        if (content.length === 0) bucket.classList.add("empty");
-
-        const highlight = (idxSlot, span) => {
-          if (step && step.deleting === i && step.chainPos === idxSlot) span.classList.add("deleting");
-          else if (step && step.placed === i && step.chainPos === idxSlot) span.classList.add("active");
-          else if (step && step.probe === i && step.chainPos === idxSlot) span.classList.add("comparing");
-          else if (step && step.probe === i && typeof step.chainPos === "number" && idxSlot < step.chainPos) span.classList.add("dim");
-        };
-
-        // Ranuras fijas 0..cap-1
-        for (let slot = 0; slot < nestedCap; slot++) {
-          const filled = slot < content.length;
-          const keyEl = document.createElement("span");
-          keyEl.className = "hash-key slot";
-          if (!filled) {
-            keyEl.classList.add("slot-empty");
-            keyEl.textContent = "·";
-          } else {
-            highlight(slot, keyEl);
-            keyEl.textContent = formatKey(content[slot]);
-          }
-          bucket.appendChild(keyEl);
-        }
-
-        // Zona de overflow (elementos con slot >= cap): a la derecha, separados.
-        if (content.length > nestedCap) {
-          const sep = document.createElement("span");
-          sep.className = "overflow-sep";
-          sep.textContent = "⟶";
-          sep.title = "Zona de desborde (overflow)";
-          bucket.appendChild(sep);
-          for (let slot = nestedCap; slot < content.length; slot++) {
-            const keyEl = document.createElement("span");
-            keyEl.className = "hash-key slot overflow";
-            highlight(slot, keyEl);
-            keyEl.textContent = formatKey(content[slot]);
-            bucket.appendChild(keyEl);
-          }
-        }
-
-        row.appendChild(bucket);
-        el.table.appendChild(row);
-        continue;
-      }
+      const content = strategy === "chaining" ? (src[i] || []) : bucketAsList(src[i]);
 
       if (!content || content.length === 0) {
         bucket.classList.add("empty");
@@ -388,13 +329,108 @@ export function renderHashing(container) {
     }
   }
 
+  // Render de arreglos anidados en COLUMNAS verticales.
+  // Cada cubeta es una columna: índice arriba, ranuras 0..cap-1 apiladas hacia
+  // abajo, y debajo (separado) la zona de desborde que crece hacia abajo.
+  function renderNestedColumns(step, src) {
+    const grid = document.createElement("div");
+    grid.className = "nested-grid";
+
+    // Máximo de elementos en desborde entre todas las cubetas visibles.
+    const idxs = visibleIndices(step).filter((t) => t !== "gap");
+    let maxOverflow = 0;
+    for (const i of idxs) {
+      const len = (src[i] || []).length;
+      if (len - nestedCap > maxOverflow) maxOverflow = len - nestedCap;
+    }
+
+    const highlight = (i, slot, span) => {
+      if (step && step.deleting === i && step.chainPos === slot) span.classList.add("deleting");
+      else if (step && step.placed === i && step.chainPos === slot) span.classList.add("active");
+      else if (step && step.probe === i && step.chainPos === slot) span.classList.add("comparing");
+      else if (step && step.probe === i && typeof step.chainPos === "number" && slot < step.chainPos) span.classList.add("dim");
+    };
+
+    for (const tok of visibleIndices(step)) {
+      const col = document.createElement("div");
+      col.className = "nested-col";
+
+      if (tok === "gap") {
+        col.classList.add("nested-col-gap");
+        col.innerHTML = `<div class="nested-head">⋯</div>`;
+        grid.appendChild(col);
+        continue;
+      }
+
+      const i = tok;
+      col.dataset.index = i;
+      const content = src[i] || [];
+
+      // Encabezado: índice de cubeta.
+      const head = document.createElement("div");
+      head.className = "nested-head";
+      head.textContent = i;
+      if (step) {
+        if (step.deleting === i) head.classList.add("h-deleting");
+        else if (step.placed === i) head.classList.add("h-placed");
+        else if (step.probe === i && step.collided) head.classList.add("h-collided");
+        else if (step.probe === i) head.classList.add("h-probe");
+        else if (step.home === i) head.classList.add("h-home");
+      }
+      col.appendChild(head);
+
+      // Ranuras fijas 0..cap-1 (apiladas hacia abajo).
+      for (let slot = 0; slot < nestedCap; slot++) {
+        const filled = slot < content.length;
+        const cell = document.createElement("span");
+        cell.className = "hash-key slot";
+        if (!filled) {
+          cell.classList.add("slot-empty");
+          cell.textContent = "·";
+        } else {
+          highlight(i, slot, cell);
+          cell.textContent = formatKey(content[slot]);
+        }
+        col.appendChild(cell);
+      }
+
+      // Separador + zona de desborde (hacia abajo). Reservamos el alto máximo
+      // para que todas las columnas queden alineadas.
+      if (maxOverflow > 0) {
+        const sep = document.createElement("div");
+        sep.className = "overflow-sep-v";
+        sep.textContent = "↓";
+        col.appendChild(sep);
+        for (let k = 0; k < maxOverflow; k++) {
+          const slot = nestedCap + k;
+          const cell = document.createElement("span");
+          cell.className = "hash-key slot";
+          if (slot < content.length) {
+            cell.classList.add("overflow");
+            highlight(i, slot, cell);
+            cell.textContent = formatKey(content[slot]);
+          } else {
+            cell.classList.add("slot-empty", "overflow-placeholder");
+            cell.textContent = "";
+          }
+          col.appendChild(cell);
+        }
+      }
+
+      grid.appendChild(col);
+    }
+    el.table.appendChild(grid);
+  }
+
   // Enfoca (hace scroll a) la cubeta implicada en el paso actual.
   function focusBucket(step) {
     if (!step) return;
     const idx = step.placed ?? step.probe ?? step.home;
     if (idx === null || idx === undefined) return;
-    const bucket = el.table.querySelector(`.hash-bucket[data-index="${idx}"]`);
-    if (bucket) bucket.scrollIntoView({ behavior: "smooth", block: "center" });
+    const target = el.table.querySelector(
+      `.hash-bucket[data-index="${idx}"], .nested-col[data-index="${idx}"]`
+    );
+    if (target) target.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
   }
 
   function bucketAsList(v) {
@@ -533,29 +569,69 @@ export function renderHashing(container) {
     return null;
   }
 
-  // Comprueba la densidad tras una operación y, si procede, redimensiona + rehash.
-  // Devuelve un mensaje descriptivo si hubo cambio, o null.
+  // Densidades (definidas por el usuario):
+  //  - expansión: elementos / (M · capacidad)   -> fracción de celdas ocupadas
+  //  - reducción: elementos / M                  -> elementos por cubeta
+  const expandDensity = () => count / (M * nestedCap);
+  const reduceDensity = () => count / M;
+
+  // Comprueba las densidades tras una operación y, si procede, redimensiona.
+  // Expande si densidad_exp ≥ umbral_exp; reduce si densidad_red < umbral_red.
   function maybeResize() {
     if (!dynEnabled || strategy !== "nested") return null;
-    const alpha = count / M;
-    if (alpha >= dynExpand) {
+    if (expandDensity() >= dynExpand) {
       const newM = nextSize(M, baseM, dynMode);
       if (newM > M) {
         buckets = rehashNested(buckets, newM, fn, nestedCap);
         const old = M;
         M = newM;
-        return `α = ${alpha.toFixed(2)} ≥ ${(dynExpand * 100).toFixed(0)}%: la tabla se expandió de ${old} a ${M} cubetas (rehash).`;
+        return `Densidad de expansión ${(count / (old * nestedCap)).toFixed(2)} ≥ ${(dynExpand * 100).toFixed(0)}%: la tabla se expandió de ${old} a ${M} cubetas (rehash).`;
       }
-    } else if (alpha <= dynReduce && M > baseM) {
+    } else if (reduceDensity() < dynReduce && M > baseM) {
       const newM = prevSize(M, baseM, dynMode);
       if (newM < M && newM >= baseM) {
         buckets = rehashNested(buckets, newM, fn, nestedCap);
         const old = M;
         M = newM;
-        return `α = ${alpha.toFixed(2)} ≤ ${(dynReduce * 100).toFixed(0)}%: la tabla se redujo de ${old} a ${M} cubetas (rehash).`;
+        return `Densidad de reducción ${(count / old).toFixed(2)} < ${(dynReduce * 100).toFixed(0)}%: la tabla se redujo de ${old} a ${M} cubetas (rehash).`;
       }
     }
     return null;
+  }
+
+  // Panel que muestra ambas densidades en fracción y decimal, y si cumplen la
+  // condición de expansión/reducción.
+  function renderDensities() {
+    if (strategy !== "nested") {
+      el.densities.style.display = "none";
+      return;
+    }
+    el.densities.style.display = "";
+    const totalCells = M * nestedCap;
+    const expDec = totalCells ? count / totalCells : 0;
+    const redDec = M ? count / M : 0;
+    const expMet = expDec >= dynExpand;
+    const redMet = redDec < dynReduce;
+    const yes = `<span style="color:var(--found)">sí</span>`;
+    const no = `<span style="color:var(--text-dim)">no</span>`;
+    el.densities.innerHTML = `
+      <table class="complexity-table" style="margin:0;">
+        <tr><th>Densidad</th><th>Fracción</th><th>Decimal</th><th>Umbral</th><th>¿Cumple?</th></tr>
+        <tr>
+          <td>Expansión (elem / (M·cap))</td>
+          <td><code>${count}/${totalCells}</code></td>
+          <td><code>${expDec.toFixed(3)}</code></td>
+          <td>≥ ${(dynExpand * 100).toFixed(0)}%</td>
+          <td>${expMet ? yes : no}${dynEnabled ? "" : " <span class='hint'>(auto off)</span>"}</td>
+        </tr>
+        <tr>
+          <td>Reducción (elem / M)</td>
+          <td><code>${count}/${M}</code></td>
+          <td><code>${redDec.toFixed(3)}</code></td>
+          <td>&lt; ${(dynReduce * 100).toFixed(0)}%</td>
+          <td>${redMet ? yes : no}${dynEnabled ? "" : " <span class='hint'>(auto off)</span>"}</td>
+        </tr>
+      </table>`;
   }
 
   // --- Reproductor ---
@@ -649,10 +725,8 @@ export function renderHashing(container) {
         el.status.textContent = `La tabla está llena (α = ${(count / M).toFixed(2)}). No se insertó ${key}.`;
         return;
       }
-      if (result.overflow) {
-        el.status.textContent = `El sub-arreglo de la cubeta ${result.index} está lleno (capacidad ${nestedCap}). No se insertó ${key}.`;
-        return;
-      }
+      // En arreglos anidados, el overflow SÍ se inserta (va a la zona de
+      // desborde); no se rechaza.
       if (strategy === "chaining" || strategy === "nested") {
         buckets[result.index].push(key);
       } else {
@@ -663,6 +737,7 @@ export function renderHashing(container) {
       const resizeMsg = maybeResize(); // puede expandir la tabla
       renderStats();
       renderComparison();
+      renderDensities();
       renderTable(null);
       if (resizeMsg) el.status.textContent = resizeMsg;
     };
@@ -698,6 +773,7 @@ export function renderHashing(container) {
         const resizeMsg = maybeResize(); // puede reducir la tabla
         renderStats();
         renderComparison();
+        renderDensities();
         renderTable(null);
         if (resizeMsg) el.status.textContent = resizeMsg;
       };
@@ -769,6 +845,7 @@ export function renderHashing(container) {
     renderStats();
     renderInfo();
     renderComparison();
+    renderDensities();
     renderTable(null);
     lockConfig(false); // tabla vacía => controles de config habilitados
   }
@@ -816,8 +893,18 @@ export function renderHashing(container) {
   // Controles de rehashing dinámico.
   el.dynEnabled.addEventListener("change", () => { updateDynHint(); rebuild(); });
   el.dynMode.addEventListener("change", () => { updateDynHint(); if (dynEnabled) rebuild(); });
-  el.dynExpand.addEventListener("input", updateDynHint);
-  el.dynReduce.addEventListener("input", updateDynHint);
+  el.dynExpand.addEventListener("input", () => {
+    const v = parseInt(el.dynExpand.value, 10);
+    if (!Number.isNaN(v) && v >= 1 && v <= 99) dynExpand = v / 100;
+    updateDynHint();
+    renderDensities();
+  });
+  el.dynReduce.addEventListener("input", () => {
+    const v = parseInt(el.dynReduce.value, 10);
+    if (!Number.isNaN(v) && v >= 1 && v <= 99) dynReduce = v / 100;
+    updateDynHint();
+    renderDensities();
+  });
   el.dynExpand.addEventListener("change", () => { if (dynEnabled) rebuild(); });
   el.dynReduce.addEventListener("change", () => { if (dynEnabled) rebuild(); });
   el.rebuild.addEventListener("click", rebuild);
@@ -865,6 +952,7 @@ export function renderHashing(container) {
   renderInfo();
   renderStats();
   renderComparison();
+  renderDensities();
   renderTable(null);
   lockConfig(false);
 

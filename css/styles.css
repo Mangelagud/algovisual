@@ -253,27 +253,50 @@ label { color: var(--text-dim); font-size: 0.85rem; }
 .hash-key.deleting { border-color: var(--bad); background: rgba(255,92,108,0.35); transform: scale(1.1); }
 .hash-key.dim { opacity: 0.45; }
 
-/* Arreglos anidados: mini-rejilla de ranuras fijas */
-.nested-bucket { gap: 0.3rem; background: #26314a; border-color: #3b4a6b; }
 .hash-key.slot { border-style: solid; border-color: var(--border); background: var(--surface); }
 .hash-key.slot.slot-empty { border-style: dashed; opacity: 0.4; color: var(--text-dim); }
 
-/* Encabezado de columnas de la rejilla anidada */
-.hash-header .hash-index { background: none; border: none; color: var(--text-dim); }
-.hash-bucket.header-cols { background: none; border: none; padding-bottom: 0; min-height: auto; }
-.col-head {
-  display: inline-flex; align-items: center; justify-content: center;
-  min-width: 38px; height: 20px;
-  color: var(--text-dim); font-family: var(--mono); font-size: 0.72rem;
-  border: none; background: none;
+/* ---- Arreglos anidados: layout en COLUMNAS verticales ---- */
+.nested-grid {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;      /* si hay muchas cubetas, se envuelven */
+  gap: 0.5rem;
+  align-items: flex-start;
+  margin: 1rem 0;
 }
-.col-head.overflow-head { min-width: auto; padding-left: 0.4rem; color: var(--bad); }
+.nested-col {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.4rem;
+  background: #26314a;        /* color diferenciado del fondo */
+  border: 1px solid #3b4a6b;
+  border-radius: 8px;
+  width: auto;                /* solo el ancho necesario */
+}
+.nested-col-gap { background: none; border: none; justify-content: center; color: var(--text-dim); }
+.nested-head {
+  min-width: 44px;
+  height: 26px;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--mono); font-size: 0.85rem; font-weight: 600;
+  color: var(--text-dim);
+  border-radius: 6px;
+}
+.nested-head.h-home { color: var(--accent-2); box-shadow: inset 0 0 0 2px var(--accent-2); }
+.nested-head.h-probe { color: var(--compare); box-shadow: inset 0 0 0 2px var(--compare); }
+.nested-head.h-collided { color: var(--bad); box-shadow: inset 0 0 0 2px var(--bad); }
+.nested-head.h-placed { color: var(--found); box-shadow: inset 0 0 0 2px var(--found); }
+.nested-head.h-deleting { color: var(--bad); box-shadow: inset 0 0 0 2px var(--bad); }
 
-/* Zona de desborde (overflow) a la derecha de la cubeta */
-.overflow-sep { color: var(--bad); font-size: 1rem; margin: 0 0.1rem; }
+/* Separador y zona de desborde (hacia abajo) */
+.overflow-sep-v { color: var(--bad); font-size: 0.9rem; line-height: 1; }
 .hash-key.slot.overflow { border-color: var(--bad); background: rgba(255,92,108,0.18); }
 .hash-key.slot.overflow.active { border-color: var(--found); background: rgba(55,208,138,0.25); }
 .hash-key.slot.overflow.comparing { border-color: var(--compare); background: rgba(255,176,32,0.28); }
+.hash-key.slot.overflow-placeholder { border: 1px dashed var(--border); opacity: 0.25; }
 .chain-arrow { color: var(--text-dim); font-size: 0.8rem; }
 .hash-empty-label { color: var(--text-dim); font-size: 0.8rem; font-style: italic; }
 
