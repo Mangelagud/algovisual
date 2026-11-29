@@ -141,7 +141,7 @@ export function renderDigitalTrees(container) {
     const nodes = [];
     const edges = [];
     let xCounter = 0;
-    const H = height(root);
+    const H = height(node);
     const levelH = 70;
     const nodeR = 20;
 
@@ -164,11 +164,14 @@ export function renderDigitalTrees(container) {
 
   // --- Render del árbol en SVG para un paso dado ---
   function renderTree(step) {
-    if (!root) {
+    // Si el paso trae un snapshot (p.ej. animación de colisión del trie),
+    // dibujamos ese estado parcial en lugar del árbol real.
+    const treeToDraw = (step && step.snapshot) ? step.snapshot : root;
+    if (!treeToDraw) {
       el.viz.innerHTML = `<p class="hint" style="padding:1.5rem;text-align:center;">Árbol vacío. Inserta una clave para empezar.</p>`;
       return;
     }
-    const { nodes, edges, width, height: h, nodeR } = layout(root);
+    const { nodes, edges, width, height: h, nodeR } = layout(treeToDraw);
     const pathSet = new Set(step && step.path ? step.path : []);
     const svgEdges = edges
       .map((e) => {

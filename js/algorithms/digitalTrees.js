@@ -37,6 +37,18 @@ export function toBinary(key, width) {
 let idCounter = 0;
 const newId = () => ++idCounter;
 
+// Clona en profundidad un árbol (conservando ids) para snapshots de animación.
+export function cloneTree(node) {
+  if (!node) return null;
+  return {
+    id: node.id,
+    key: node.key,
+    bit: node.bit ?? null,
+    left: cloneTree(node.left),
+    right: cloneTree(node.right),
+  };
+}
+
 // ---------- DST: Árbol de búsqueda digital ----------
 
 export function dstInsertSteps(root, key, width, fmt = (x) => String(x)) {
@@ -135,7 +147,17 @@ export function trieInsertSteps(root, key, width, fmt = (x) => String(x)) {
     return { steps, result: { makeLeafRoot: true } };
   }
 
-  let node = root;
+  // Trabajamos sobre una COPIA del árbol para poder adjuntar un snapshot del
+  // estado parcial en cada paso (así la animación muestra la creación de los
+  // nodos internos, no solo el resultado final).
+  const work = cloneTree(root);
+  const byId = (n, id) => (!n ? null : n.id === id ? n : byId(n.left, id) || byId(n.right, id));
+  const snap = () => cloneTree(work);
+  // ids temporales para los internos nuevos (negativos para no chocar).
+  let tempId = -1;
+  const internalNode = () => ({ id: tempId--, key: null, bit: null, left: null, right: null });
+
+  let node = root; // recorremos el árbol original para localizar la hoja
   let level = 0;
   const path = [];
 
@@ -145,7 +167,7 @@ export function trieInsertSteps(root, key, width, fmt = (x) => String(x)) {
       // Es una hoja. Si coincide, duplicado; si no, hay que dividir.
       if (node.key === key) {
         steps.push({
-          nodeId: node.id, found: true, path: [...path],
+          nodeId: node.id, found: true, path: [...path], snapshot: snap(),
           message: `${K} ya está en una hoja: no se permiten claves repetidas.`,
         });
         return { steps, result: { duplicate: true } };
@@ -153,24 +175,35 @@ export function trieInsertSteps(root, key, width, fmt = (x) => String(x)) {
       const existing = node.key;
       const eBin = toBinary(existing, width);
       steps.push({
-        nodeId: node.id, found: false, path: [...path],
+        nodeId: node.id, found: false, path: [...path], snapshot: snap(),
         message: `Hoja ocupada por ${fmt(existing)} (${eBin}). Colisión de prefijo con ${K} (${bin}): comparamos sus bits a partir del nivel ${level}.`,
       });
-      // Animar la creación de internos mientras los bits coinciden.
+
+      // En la copia, reemplazamos la hoja por internos mientras los bits
+      // coincidan, tomando snapshot en cada paso.
+      const target = byId(work, node.id); // la hoja en la copia
+      target.key = null; // pasa a interno
+      let cur = target;
       let lv = level;
       while (bitAt(existing, lv, width) === bitAt(key, lv, width)) {
         const b = bitAt(key, lv, width);
+        const child = internalNode();
+        cur[b === 0 ? "left" : "right"] = child;
+        path.push(cur.id);
         steps.push({
-          nodeId: node.id, bitIndex: lv, bitValue: b, found: false, path: [...path],
+          nodeId: cur.id, bitIndex: lv, bitValue: b, found: false, path: [...path], snapshot: snap(),
           message: `Bit ${lv}: ${fmt(existing)} y ${K} coinciden (${b}). Creamos un nodo interno y bajamos ${b === 0 ? "a la izquierda" : "a la derecha"}.`,
         });
+        cur = child;
         lv++;
       }
-      // Bits divergen: se colocan las dos hojas.
+      // Bits divergen: colocamos ambas hojas en la copia.
       const bE = bitAt(existing, lv, width);
       const bK = bitAt(key, lv, width);
+      cur[bE === 0 ? "left" : "right"] = { id: node.id, key: existing, bit: null, left: null, right: null };
+      cur[bK === 0 ? "left" : "right"] = { id: tempId--, key, bit: null, left: null, right: null };
       steps.push({
-        nodeId: node.id, bitIndex: lv, bitValue: bK, found: false, path: [...path],
+        nodeId: cur.id, bitIndex: lv, bitValue: bK, found: false, path: [...path], snapshot: snap(),
         message: `Bit ${lv}: difieren (${fmt(existing)}=${bE}, ${K}=${bK}). ${fmt(existing)} va ${bE === 0 ? "a la izquierda" : "a la derecha"} y ${K} ${bK === 0 ? "a la izquierda" : "a la derecha"}.`,
       });
       return { steps, result: { splitAtId: node.id, existingKey: node.key, startLevel: level } };
@@ -178,13 +211,16 @@ export function trieInsertSteps(root, key, width, fmt = (x) => String(x)) {
     // Nodo interno: ramificar por el bit actual.
     const b = bitAt(key, level, width);
     steps.push({
-      nodeId: node.id, bitIndex: level, bitValue: b, found: false, path: [...path],
+      nodeId: node.id, bitIndex: level, bitValue: b, found: false, path: [...path], snapshot: snap(),
       message: `Nodo interno: bit ${level} de ${bin} es ${b} → ${b === 0 ? "izquierda" : "derecha"}.`,
     });
     const dir = b === 0 ? "left" : "right";
     if (!node[dir]) {
+      // Colocar la hoja nueva en la copia para el snapshot final.
+      const wnode = byId(work, node.id);
+      wnode[dir] = { id: tempId--, key, bit: null, left: null, right: null };
       steps.push({
-        nodeId: node.id, bitIndex: level, bitValue: b, found: false, path: [...path],
+        nodeId: node.id, bitIndex: level, bitValue: b, found: false, path: [...path], snapshot: snap(),
         message: `${dir === "left" ? "Izquierda" : "Derecha"} libre: colocamos ${K} como hoja.`,
       });
       return { steps, result: { parentId: node.id, dir } };
