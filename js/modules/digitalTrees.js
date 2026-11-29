@@ -21,11 +21,15 @@ import {
 
 export function renderDigitalTrees(container) {
   // --- Estado ---
+  // Las claves son LETRAS A–Z numeradas 0..25 (A=0, B=1, …, Z=25). Se ramifica
+  // por los bits de ese número. 25 = 11001, así que caben en 5 bits.
   let kind = "dst"; // "dst" | "trie"
-  let keyBits = 4; // bits por clave (ancho binario)
+  const keyBits = 5; // fijo: suficiente para 0..25
   let root = null;
 
   const keyMax = () => Math.pow(2, keyBits) - 1;
+  // Convierte un código 0..25 en su letra (A..Z); para mostrar en nodos/panel.
+  const codeToLetter = (code) => String.fromCharCode(65 + code);
 
   container.innerHTML = `
     <section class="panel">
@@ -33,7 +37,9 @@ export function renderDigitalTrees(container) {
       <p>
         Los <strong>árboles digitales</strong> ramifican según los <strong>bits</strong>
         de la clave (0 = izquierda, 1 = derecha), leídos del bit más significativo
-        al menos significativo, un bit por nivel.
+        al menos significativo, un bit por nivel. Las claves son
+        <strong>letras A–Z</strong> numeradas 0 a 25 (A=0 … Z=25): se usan los
+        bits de ese número (5 bits) para ramificar.
       </p>
 
       <div class="tabs">
@@ -42,15 +48,13 @@ export function renderDigitalTrees(container) {
       </div>
 
       <div class="controls">
-        <label>Bits por clave:
-          <input class="input" id="bits-input" type="number" min="2" max="8" style="width:70px" value="4" />
-        </label>
+        <span class="hint">Cada letra se numera 0–25 en 5 bits (A = 0 = 00000, M = 12 = 01100, Z = 25 = 11001).</span>
         <button class="btn secondary" id="rebuild">Reiniciar árbol</button>
       </div>
 
       <div class="controls">
-        <label>Clave:
-          <input class="input" id="key-input" type="number" style="width:100px" placeholder="valor" />
+        <label>Letra (A–Z):
+          <input class="input" id="key-input" type="text" maxlength="1" style="width:70px; text-transform:uppercase;" placeholder="A" />
         </label>
         <button class="btn" id="insert">Insertar</button>
         <button class="btn secondary" id="search">Buscar</button>
@@ -68,7 +72,7 @@ export function renderDigitalTrees(container) {
       <div class="stat-row">
         <span class="stat">Claves: <strong id="stat-count">0</strong></span>
         <span class="stat">Altura: <strong id="stat-height">0</strong></span>
-        <span class="stat">Bits/clave: <strong id="stat-bits">4</strong></span>
+        <span class="stat">Bits/clave: <strong id="stat-bits">5 (A–Z)</strong></span>
       </div>
 
       <div class="tree-viz" id="tree-viz"></div>
@@ -105,7 +109,6 @@ export function renderDigitalTrees(container) {
   const el = {
     titulo: container.querySelector("#dt-titulo"),
     tabs: container.querySelectorAll(".tab"),
-    bitsInput: container.querySelector("#bits-input"),
     rebuild: container.querySelector("#rebuild"),
     keyInput: container.querySelector("#key-input"),
     insert: container.querySelector("#insert"),
@@ -179,7 +182,7 @@ export function renderDigitalTrees(container) {
           else if (step.nodeId === n.id) cls += " visiting";
           else if (pathSet.has(n.id)) cls += " path";
         }
-        const label = internal ? "·" : n.key;
+        const label = internal ? "·" : codeToLetter(n.key);
         return `<g class="${cls}">
           <circle cx="${n._x}" cy="${n._y}" r="${nodeR}" />
           <text x="${n._x}" y="${n._y}">${label}</text>
@@ -193,7 +196,7 @@ export function renderDigitalTrees(container) {
   function renderStats() {
     el.statCount.textContent = countKeys(root);
     el.statHeight.textContent = height(root);
-    el.statBits.textContent = keyBits;
+    el.statBits.textContent = `${keyBits} (A–Z)`;
   }
 
   function renderLog(steps, currentIndex) {
@@ -258,12 +261,9 @@ export function renderDigitalTrees(container) {
     },
   });
 
-  // Muestra el binario de la clave actual con el bit en uso resaltado.
-  let currentKey = null;
-  function detailFor(step) {
-    if (currentKey === null) return "";
-    const bin = toBinary(currentKey, keyBits);
-    const bits = bin
+  // Resalta el binario de un código según el bit en uso del paso.
+  function bitsHtml(code, step) {
+    return toBinary(code, keyBits)
       .split("")
       .map((c, i) => {
         if (step && step.bitIndex === i) return `<span class="bit-active">${c}</span>`;
@@ -272,24 +272,47 @@ export function renderDigitalTrees(container) {
         return c;
       })
       .join("");
-    return `Clave ${currentKey} en binario (${keyBits} bits): <span class="bit-string">${bits}</span>`;
+  }
+
+  // Busca un nodo por id en el árbol actual (para mostrar la clave comparada).
+  function findNode(node, id) {
+    if (!node) return null;
+    if (node.id === id) return node;
+    return findNode(node.left, id) || findNode(node.right, id);
+  }
+
+  // Panel: arriba la clave que se inserta/busca; abajo la clave del nodo con el
+  // que se está comparando (su código y binario).
+  let currentKey = null;
+  function detailFor(step) {
+    if (currentKey === null) return "";
+    const letter = codeToLetter(currentKey);
+    const top = `Clave buscada: <strong>${letter}</strong> = ${currentKey} → <span class="bit-string">${bitsHtml(currentKey, step)}</span>`;
+
+    let bottom = "";
+    const node = step && step.nodeId != null ? findNode(root, step.nodeId) : null;
+    if (node && node.key !== null && node.key !== undefined) {
+      const nl = codeToLetter(node.key);
+      bottom = `<br>Comparando con: <strong>${nl}</strong> = ${node.key} → <span class="bit-string">${bitsHtml(node.key, step)}</span>`;
+    } else if (node) {
+      bottom = `<br>Comparando con: nodo interno (ramifica por bit)`;
+    }
+    return top + bottom;
   }
 
   function focusTitle() {
     el.titulo.focus({ preventScroll: true });
   }
 
+  // Lee una LETRA A–Z y devuelve su código 0..25 (o null si no es válida).
   function readKey() {
-    const k = parseInt(el.keyInput.value, 10);
-    if (Number.isNaN(k) || k < 0) {
-      el.status.textContent = "Ingresa una clave entera no negativa.";
+    const raw = (el.keyInput.value || "").trim().toUpperCase();
+    if (!/^[A-Z]$/.test(raw)) {
+      el.status.textContent = "Ingresa una sola letra de la A a la Z.";
       return null;
     }
-    if (k > keyMax()) {
-      el.status.textContent = `La clave no cabe en ${keyBits} bits (máximo ${keyMax()}).`;
-      return null;
-    }
-    return k;
+    el.keyInput.value = raw;
+    return raw.charCodeAt(0) - 65; // A=0 … Z=25
   }
 
   // --- Operaciones ---
@@ -297,12 +320,12 @@ export function renderDigitalTrees(container) {
     currentKey = key;
     const r =
       kind === "dst"
-        ? dstInsertSteps(root, key, keyBits)
-        : trieInsertSteps(root, key, keyBits);
+        ? dstInsertSteps(root, key, keyBits, codeToLetter)
+        : trieInsertSteps(root, key, keyBits, codeToLetter);
     steps = r.steps;
     onDone = () => {
       if (r.result.duplicate) {
-        el.status.textContent = `La clave ${key} ya está: no se permiten repetidas.`;
+        el.status.textContent = `La letra ${codeToLetter(key)} ya está: no se permiten repetidas.`;
         return;
       }
       root =
@@ -319,8 +342,8 @@ export function renderDigitalTrees(container) {
     currentKey = key;
     const r =
       kind === "dst"
-        ? dstSearchSteps(root, key, keyBits)
-        : trieSearchSteps(root, key, keyBits);
+        ? dstSearchSteps(root, key, keyBits, codeToLetter)
+        : trieSearchSteps(root, key, keyBits, codeToLetter);
     steps = r.steps;
     onDone = null;
     startAnimation();
@@ -334,12 +357,6 @@ export function renderDigitalTrees(container) {
   }
 
   function rebuild() {
-    const b = parseInt(el.bitsInput.value, 10);
-    if (Number.isNaN(b) || b < 2 || b > 8) {
-      el.status.textContent = "Los bits por clave deben estar entre 2 y 8.";
-      return;
-    }
-    keyBits = b;
     kind = [...el.tabs].find((t) => t.classList.contains("active")).dataset.kind;
     root = null;
     steps = [];
@@ -347,7 +364,7 @@ export function renderDigitalTrees(container) {
     currentKey = null;
     player.pause();
     el.detail.textContent = "Árbol reiniciado.";
-    el.status.textContent = `Árbol nuevo: ${kind === "dst" ? "DST" : "trie por residuos"}, ${keyBits} bits por clave (0 a ${keyMax()}).`;
+    el.status.textContent = `Árbol nuevo: ${kind === "dst" ? "DST" : "trie por residuos"}. Claves: letras A–Z (5 bits).`;
     el.log.innerHTML = "";
     el.counter.textContent = "";
     renderStats();
@@ -364,7 +381,6 @@ export function renderDigitalTrees(container) {
     });
   });
   el.rebuild.addEventListener("click", rebuild);
-  el.bitsInput.addEventListener("change", rebuild);
 
   el.insert.addEventListener("click", () => {
     const k = readKey();
@@ -381,8 +397,8 @@ export function renderDigitalTrees(container) {
     }
   });
   el.random.addEventListener("click", () => {
-    const k = Math.floor(Math.random() * (keyMax() + 1));
-    el.keyInput.value = k;
+    const k = Math.floor(Math.random() * 26); // 0..25 => A..Z
+    el.keyInput.value = codeToLetter(k);
     doInsert(k);
   });
 

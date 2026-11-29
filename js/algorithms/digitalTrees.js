@@ -39,14 +39,15 @@ const newId = () => ++idCounter;
 
 // ---------- DST: Árbol de búsqueda digital ----------
 
-export function dstInsertSteps(root, key, width) {
+export function dstInsertSteps(root, key, width, fmt = (x) => String(x)) {
   const steps = [];
   const bin = toBinary(key, width);
+  const K = fmt(key);
 
   if (!root) {
     steps.push({
       nodeId: null, bitIndex: null, bitValue: null, found: false,
-      message: `Insertar ${key} (${bin}): el árbol está vacío. ${key} será la raíz.`,
+      message: `Insertar ${K} (${bin}): el árbol está vacío. ${K} será la raíz.`,
     });
     return { steps, result: { makeRoot: true } };
   }
@@ -59,20 +60,20 @@ export function dstInsertSteps(root, key, width) {
     if (node.key === key) {
       steps.push({
         nodeId: node.id, bitIndex: null, bitValue: null, found: true, path: [...path],
-        message: `${key} ya está en el árbol (nodo ${node.key}): no se permiten claves repetidas.`,
+        message: `${K} ya está en el árbol (nodo ${fmt(node.key)}): no se permiten claves repetidas.`,
       });
       return { steps, result: { duplicate: true } };
     }
     const b = bitAt(key, level, width);
     steps.push({
       nodeId: node.id, bitIndex: level, bitValue: b, found: false, path: [...path],
-      message: `Nodo ${node.key}: no coincide. Bit ${level} de ${bin} es ${b} → ${b === 0 ? "izquierda" : "derecha"}.`,
+      message: `Nodo ${fmt(node.key)}: no coincide. Bit ${level} de ${bin} es ${b} → ${b === 0 ? "izquierda" : "derecha"}.`,
     });
     const dir = b === 0 ? "left" : "right";
     if (!node[dir]) {
       steps.push({
         nodeId: node.id, bitIndex: level, bitValue: b, found: false, path: [...path],
-        message: `${dir === "left" ? "Izquierda" : "Derecha"} libre: colocamos ${key} como hijo ${b === 0 ? "izquierdo" : "derecho"} del nodo ${node.key}.`,
+        message: `${dir === "left" ? "Izquierda" : "Derecha"} libre: colocamos ${K} como hijo ${b === 0 ? "izquierdo" : "derecho"} del nodo ${fmt(node.key)}.`,
       });
       return { steps, result: { parentId: node.id, dir, level } };
     }
@@ -81,15 +82,16 @@ export function dstInsertSteps(root, key, width) {
   }
 }
 
-export function dstSearchSteps(root, key, width) {
+export function dstSearchSteps(root, key, width, fmt = (x) => String(x)) {
   const steps = [];
   const bin = toBinary(key, width);
+  const K = fmt(key);
   let node = root;
   let level = 0;
   const path = [];
 
   if (!root) {
-    steps.push({ nodeId: null, found: false, message: `El árbol está vacío: ${key} no está.` });
+    steps.push({ nodeId: null, found: false, message: `El árbol está vacío: ${K} no está.` });
     return { steps, result: { found: false } };
   }
 
@@ -98,36 +100,37 @@ export function dstSearchSteps(root, key, width) {
     if (node.key === key) {
       steps.push({
         nodeId: node.id, bitIndex: null, bitValue: null, found: true, path: [...path],
-        message: `¡Encontrado! ${key} está en el árbol (nivel ${level}).`,
+        message: `¡Encontrado! ${K} está en el árbol (nivel ${level}).`,
       });
       return { steps, result: { found: true, nodeId: node.id } };
     }
     const b = bitAt(key, level, width);
     steps.push({
       nodeId: node.id, bitIndex: level, bitValue: b, found: false, path: [...path],
-      message: `Nodo ${node.key}: no coincide. Bit ${level} de ${bin} es ${b} → ${b === 0 ? "izquierda" : "derecha"}.`,
+      message: `Nodo ${fmt(node.key)}: no coincide. Bit ${level} de ${bin} es ${b} → ${b === 0 ? "izquierda" : "derecha"}.`,
     });
     node = b === 0 ? node.left : node.right;
     level++;
   }
   steps.push({
     nodeId: null, found: false, path: [...path],
-    message: `Llegamos a un enlace vacío: ${key} no está en el árbol.`,
+    message: `Llegamos a un enlace vacío: ${K} no está en el árbol.`,
   });
   return { steps, result: { found: false } };
 }
 
 // ---------- Trie por residuos (radix binario) ----------
 
-export function trieInsertSteps(root, key, width) {
+export function trieInsertSteps(root, key, width, fmt = (x) => String(x)) {
   const steps = [];
   const bin = toBinary(key, width);
+  const K = fmt(key);
 
   // Caso árbol vacío.
   if (!root) {
     steps.push({
       nodeId: null, bitIndex: null, bitValue: null, found: false,
-      message: `Insertar ${key} (${bin}): árbol vacío. ${key} queda como hoja raíz.`,
+      message: `Insertar ${K} (${bin}): árbol vacío. ${K} queda como hoja raíz.`,
     });
     return { steps, result: { makeLeafRoot: true } };
   }
@@ -143,13 +146,13 @@ export function trieInsertSteps(root, key, width) {
       if (node.key === key) {
         steps.push({
           nodeId: node.id, found: true, path: [...path],
-          message: `${key} ya está en una hoja: no se permiten claves repetidas.`,
+          message: `${K} ya está en una hoja: no se permiten claves repetidas.`,
         });
         return { steps, result: { duplicate: true } };
       }
       steps.push({
         nodeId: node.id, found: false, path: [...path],
-        message: `Hoja ocupada por ${node.key}. Colisión de prefijo: creamos nodos internos hasta que los bits de ${key} y ${node.key} difieran.`,
+        message: `Hoja ocupada por ${fmt(node.key)}. Colisión de prefijo: creamos nodos internos hasta que los bits de ${K} y ${fmt(node.key)} difieran.`,
       });
       return { steps, result: { splitAtId: node.id, existingKey: node.key, startLevel: level } };
     }
@@ -163,7 +166,7 @@ export function trieInsertSteps(root, key, width) {
     if (!node[dir]) {
       steps.push({
         nodeId: node.id, bitIndex: level, bitValue: b, found: false, path: [...path],
-        message: `${dir === "left" ? "Izquierda" : "Derecha"} libre: colocamos ${key} como hoja.`,
+        message: `${dir === "left" ? "Izquierda" : "Derecha"} libre: colocamos ${K} como hoja.`,
       });
       return { steps, result: { parentId: node.id, dir } };
     }
@@ -172,15 +175,16 @@ export function trieInsertSteps(root, key, width) {
   }
 }
 
-export function trieSearchSteps(root, key, width) {
+export function trieSearchSteps(root, key, width, fmt = (x) => String(x)) {
   const steps = [];
   const bin = toBinary(key, width);
+  const K = fmt(key);
   let node = root;
   let level = 0;
   const path = [];
 
   if (!root) {
-    steps.push({ nodeId: null, found: false, message: `El árbol está vacío: ${key} no está.` });
+    steps.push({ nodeId: null, found: false, message: `El árbol está vacío: ${K} no está.` });
     return { steps, result: { found: false } };
   }
 
@@ -191,8 +195,8 @@ export function trieSearchSteps(root, key, width) {
       steps.push({
         nodeId: node.id, found: match, path: [...path],
         message: match
-          ? `¡Encontrado! ${key} está en una hoja (nivel ${level}).`
-          : `Hoja con ${node.key} ≠ ${key}: no está en el árbol.`,
+          ? `¡Encontrado! ${K} está en una hoja (nivel ${level}).`
+          : `Hoja con ${fmt(node.key)} ≠ ${K}: no está en el árbol.`,
       });
       return { steps, result: { found: match, nodeId: match ? node.id : null } };
     }
@@ -206,7 +210,7 @@ export function trieSearchSteps(root, key, width) {
   }
   steps.push({
     nodeId: null, found: false, path: [...path],
-    message: `Enlace vacío: ${key} no está en el árbol.`,
+    message: `Enlace vacío: ${K} no está en el árbol.`,
   });
   return { steps, result: { found: false } };
 }
