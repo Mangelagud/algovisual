@@ -1,0 +1,46 @@
+/**
+ * home.js — Página de inicio / índice del aplicativo.
+ */
+
+export function renderHome(container) {
+  container.innerHTML = `
+    <section class="panel">
+      <h2>Bienvenido a AlgoVisual</h2>
+      <p>
+        Un aplicativo educativo para aprender <strong>algoritmos de búsqueda</strong>
+        y <strong>grafos</strong> mediante visualizaciones interactivas paso a paso.
+        Pensado para estudiantes universitarios: cada módulo combina la animación,
+        el pseudocódigo y el análisis de complejidad.
+      </p>
+
+      <h3>Módulos disponibles</h3>
+      <div class="grid-2">
+        <div class="panel" style="margin:0;">
+          <h3 style="margin-top:0;">1. Algoritmos de búsqueda</h3>
+          <p>Búsqueda secuencial y binaria con visualización paso a paso sobre un arreglo.</p>
+          <button class="btn" data-goto="sequential-binary">Abrir módulo →</button>
+        </div>
+        <div class="panel" style="margin:0; opacity:0.6;">
+          <h3 style="margin-top:0;">2. Grafos</h3>
+          <p>Grafos y árboles editables, recorridos y más. En construcción.</p>
+          <button class="btn secondary" disabled>Próximamente</button>
+        </div>
+      </div>
+
+      <h3>¿Cómo usarlo?</h3>
+      <p>
+        Elige un módulo en la barra superior. Dentro podrás modificar los datos,
+        ejecutar el algoritmo paso a paso (adelante/atrás), ajustar la velocidad y
+        leer la explicación teórica mientras observas la animación.
+      </p>
+    </section>
+  `;
+
+  container.querySelectorAll("[data-goto]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document
+        .querySelector(`.nav-item[data-module="${btn.dataset.goto}"]`)
+        ?.click();
+    });
+  });
+}
