@@ -21,15 +21,15 @@ import {
 
 export function renderDigitalTrees(container) {
   // --- Estado ---
-  // Las claves son LETRAS A–Z numeradas 0..25 (A=0, B=1, …, Z=25). Se ramifica
-  // por los bits de ese número. 25 = 11001, así que caben en 5 bits.
+  // Las claves son LETRAS A–Z numeradas 1..26 (A=1, B=2, …, Z=26). Se ramifica
+  // por los bits de ese número. 26 = 11010, así que caben en 5 bits.
   let kind = "dst"; // "dst" | "trie"
-  const keyBits = 5; // fijo: suficiente para 0..25
+  const keyBits = 5; // fijo: suficiente para 1..26
   let root = null;
 
   const keyMax = () => Math.pow(2, keyBits) - 1;
-  // Convierte un código 0..25 en su letra (A..Z); para mostrar en nodos/panel.
-  const codeToLetter = (code) => String.fromCharCode(65 + code);
+  // Convierte un código 1..26 en su letra (A..Z); para mostrar en nodos/panel.
+  const codeToLetter = (code) => String.fromCharCode(64 + code);
 
   container.innerHTML = `
     <section class="panel">
@@ -38,7 +38,7 @@ export function renderDigitalTrees(container) {
         Los <strong>árboles digitales</strong> ramifican según los <strong>bits</strong>
         de la clave (0 = izquierda, 1 = derecha), leídos del bit más significativo
         al menos significativo, un bit por nivel. Las claves son
-        <strong>letras A–Z</strong> numeradas 0 a 25 (A=0 … Z=25): se usan los
+        <strong>letras A–Z</strong> numeradas 1 a 26 (A=1 … Z=26): se usan los
         bits de ese número (5 bits) para ramificar.
       </p>
 
@@ -48,7 +48,7 @@ export function renderDigitalTrees(container) {
       </div>
 
       <div class="controls">
-        <span class="hint">Cada letra se numera 0–25 en 5 bits (A = 0 = 00000, M = 12 = 01100, Z = 25 = 11001).</span>
+        <span class="hint">Cada letra se numera 1–26 en 5 bits (A = 1 = 00001, M = 13 = 01101, Z = 26 = 11010).</span>
         <button class="btn secondary" id="rebuild">Reiniciar árbol</button>
       </div>
 
@@ -304,7 +304,7 @@ export function renderDigitalTrees(container) {
     el.titulo.focus({ preventScroll: true });
   }
 
-  // Lee una LETRA A–Z y devuelve su código 0..25 (o null si no es válida).
+  // Lee una LETRA A–Z y devuelve su código 1..26 (o null si no es válida).
   function readKey() {
     const raw = (el.keyInput.value || "").trim().toUpperCase();
     if (!/^[A-Z]$/.test(raw)) {
@@ -312,7 +312,7 @@ export function renderDigitalTrees(container) {
       return null;
     }
     el.keyInput.value = raw;
-    return raw.charCodeAt(0) - 65; // A=0 … Z=25
+    return raw.charCodeAt(0) - 64; // A=1 … Z=26
   }
 
   // --- Operaciones ---
@@ -397,7 +397,7 @@ export function renderDigitalTrees(container) {
     }
   });
   el.random.addEventListener("click", () => {
-    const k = Math.floor(Math.random() * 26); // 0..25 => A..Z
+    const k = 1 + Math.floor(Math.random() * 26); // 1..26 => A..Z
     el.keyInput.value = codeToLetter(k);
     doInsert(k);
   });
