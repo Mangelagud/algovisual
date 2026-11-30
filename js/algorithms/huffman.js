@@ -20,25 +20,32 @@
 let idCounter = 0;
 const newId = () => ++idCounter;
 
-function leaf(symbol, freq) {
-  return { id: newId(), symbol, freq, left: null, right: null };
+// `order` define el desempate a igual frecuencia: menor `order` = va primero.
+// Las hojas reciben el orden de primera aparición en el texto; los nodos
+// internos reciben un orden creciente, así a igual frecuencia quedan DESPUÉS
+// de las hojas (y de los internos creados antes).
+function leaf(symbol, freq, order) {
+  return { id: newId(), symbol, freq, order, left: null, right: null };
 }
-function internal(a, b) {
-  return { id: newId(), symbol: null, freq: a.freq + b.freq, left: a, right: b };
+function internal(a, b, order) {
+  return { id: newId(), symbol: null, freq: a.freq + b.freq, order, left: a, right: b };
 }
 
 function clone(n) {
   if (!n) return null;
-  return { id: n.id, symbol: n.symbol, freq: n.freq, left: clone(n.left), right: clone(n.right) };
+  return { id: n.id, symbol: n.symbol, freq: n.freq, order: n.order, left: clone(n.left), right: clone(n.right) };
 }
 
-// Calcula frecuencias de un texto. Devuelve [{symbol, freq}] ordenado por símbolo.
+// Calcula frecuencias de un texto. Devuelve [{symbol, freq, order}] en ORDEN DE
+// APARICIÓN en el texto (no alfabético), que es lo que usa el desempate.
 export function frequenciesOf(text) {
   const map = new Map();
-  for (const ch of text) map.set(ch, (map.get(ch) || 0) + 1);
-  return [...map.entries()]
-    .map(([symbol, freq]) => ({ symbol, freq }))
-    .sort((a, b) => (a.symbol < b.symbol ? -1 : 1));
+  let order = 0;
+  for (const ch of text) {
+    if (!map.has(ch)) map.set(ch, { symbol: ch, freq: 0, order: order++ });
+    map.get(ch).freq++;
+  }
+  return [...map.values()];
 }
 
 // Muestra legible de un símbolo (espacios y saltos visibles).
@@ -59,12 +66,20 @@ export function buildSteps(freqs) {
     return { steps: [{ forest: [], message: "No hay símbolos." }], root: null, codes: {} };
   }
 
-  // Lista de nodos (bosque). Empezamos con una hoja por símbolo.
-  let forest = freqs.map((f) => leaf(f.symbol, f.freq));
+  // Lista de nodos (bosque). Una hoja por símbolo, con su orden de aparición.
+  let forest = freqs.map((f) => leaf(f.symbol, f.freq, f.order));
+  // Los internos reciben un orden creciente a partir del mayor orden de hoja,
+  // para que a igual frecuencia queden DESPUÉS de las hojas.
+  let nextOrder = freqs.length ? Math.max(...freqs.map((f) => f.order)) + 1 : 0;
+
+  // Criterio de orden: menor frecuencia primero; a igual frecuencia, menor
+  // orden de aparición primero (hojas por su posición en el texto; internos
+  // después, según el momento en que se crearon).
+  const cmp = (a, b) => a.freq - b.freq || a.order - b.order;
 
   steps.push({
-    forest: forest.map(clone),
-    message: `Inicio: ${forest.length} nodo(s) hoja, uno por símbolo, con su frecuencia.`,
+    forest: [...forest].sort(cmp).map(clone),
+    message: `Inicio: ${forest.length} nodo(s) hoja, uno por símbolo, ordenados por frecuencia y aparición.`,
   });
 
   // Caso especial: un solo símbolo → un árbol de un nodo (código "0").
@@ -75,8 +90,7 @@ export function buildSteps(freqs) {
   }
 
   while (forest.length > 1) {
-    // Ordenar por frecuencia (y símbolo para desempatar de forma estable).
-    forest.sort((a, b) => a.freq - b.freq || nodeKey(a).localeCompare(nodeKey(b)));
+    forest.sort(cmp);
     const a = forest[0];
     const b = forest[1];
 
@@ -86,11 +100,12 @@ export function buildSteps(freqs) {
       message: `Tomamos los dos de menor frecuencia: ${label(a)} (${a.freq}) y ${label(b)} (${b.freq}).`,
     });
 
-    const merged = internal(a, b);
-    forest = [merged, ...forest.slice(2)];
+    // `a` queda a la izquierda (0) y `b` a la derecha (1): a tiene menor orden.
+    const merged = internal(a, b, nextOrder++);
+    forest = [...forest.slice(2), merged];
 
     steps.push({
-      forest: forest.map(clone),
+      forest: [...forest].sort(cmp).map(clone),
       mergedId: merged.id,
       message: `Creamos un nodo interno de peso ${merged.freq} = ${a.freq} + ${b.freq}. Quedan ${forest.length} nodo(s).`,
     });
@@ -106,11 +121,6 @@ export function buildSteps(freqs) {
   return { steps, root, codes };
 }
 
-// Clave para ordenar/representar un nodo (primer símbolo de su subárbol).
-function nodeKey(n) {
-  if (n.symbol !== null) return n.symbol;
-  return nodeKey(n.left);
-}
 function label(n) {
   return n.symbol !== null ? `'${showSymbol(n.symbol)}'` : `(${n.freq})`;
 }
