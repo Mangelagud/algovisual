@@ -62,8 +62,9 @@ export function showSymbol(s) {
  */
 export function buildSteps(freqs) {
   const steps = [];
+  const merges = []; // secuencia de fusiones para la tabla paso a paso
   if (!freqs || freqs.length === 0) {
-    return { steps: [{ forest: [], message: "No hay símbolos." }], root: null, codes: {} };
+    return { steps: [{ forest: [], message: "No hay símbolos." }], root: null, codes: {}, merges };
   }
 
   // Lista de nodos (bosque). Una hoja por símbolo, con su orden de aparición.
@@ -86,7 +87,7 @@ export function buildSteps(freqs) {
   if (forest.length === 1) {
     const root = forest[0];
     steps.push({ forest: [clone(root)], message: `Solo hay un símbolo. El árbol es una única hoja.` });
-    return { steps, root, codes: computeCodes(root) };
+    return { steps, root, codes: computeCodes(root), merges };
   }
 
   while (forest.length > 1) {
@@ -102,6 +103,15 @@ export function buildSteps(freqs) {
 
     // `a` queda a la izquierda (0) y `b` a la derecha (1): a tiene menor orden.
     const merged = internal(a, b, nextOrder++);
+    // Registrar la fusión para la tabla paso a paso (composición entre paréntesis).
+    merges.push({
+      left: composition(a),
+      right: composition(b),
+      leftFreq: a.freq,
+      rightFreq: b.freq,
+      result: composition(merged),
+      freq: merged.freq,
+    });
     forest = [...forest.slice(2), merged];
 
     steps.push({
@@ -118,11 +128,19 @@ export function buildSteps(freqs) {
     mergedId: root.id,
     message: `Queda un solo árbol: es la raíz de Huffman. Los códigos ya están definidos.`,
   });
-  return { steps, root, codes };
+  return { steps, root, codes, merges };
 }
 
 function label(n) {
   return n.symbol !== null ? `'${showSymbol(n.symbol)}'` : `(${n.freq})`;
+}
+
+// Composición de un nodo como cadena: una hoja es su símbolo; un interno es la
+// unión de sus hijos entre paréntesis, p. ej. (e+n) o ((e+n)+(a+s)).
+export function composition(n) {
+  if (!n) return "";
+  if (n.symbol !== null && n.symbol !== undefined) return showSymbol(n.symbol);
+  return `(${composition(n.left)}+${composition(n.right)})`;
 }
 
 // Recorre el árbol y asigna códigos binarios (0 izq, 1 der).

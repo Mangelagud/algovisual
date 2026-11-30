@@ -13,8 +13,8 @@ import {
 } from "../algorithms/huffman.js";
 
 export function renderHuffman(container) {
-  let freqs = frequenciesOf("abracadabra");
-  let result = null; // { steps, root, codes }
+  let freqs = []; // vacío al abrir
+  let result = null; // { steps, root, codes, merges }
 
   container.innerHTML = `
     <section class="panel">
@@ -28,7 +28,7 @@ export function renderHuffman(container) {
 
       <div class="controls">
         <label>Texto:
-          <input class="input" id="text-input" style="width:280px" value="ciencias" />
+          <input class="input" id="text-input" style="width:280px" placeholder="escribe un texto…" />
         </label>
         <button class="btn" id="build">Construir desde texto</button>
       </div>
@@ -65,6 +65,11 @@ export function renderHuffman(container) {
         <div id="codes"></div>
       </section>
     </div>
+
+    <section class="panel">
+      <h3 style="margin-top:0;">Paso a paso de las sumas</h3>
+      <div id="merges"></div>
+    </section>
   `;
 
   const el = {
@@ -72,6 +77,7 @@ export function renderHuffman(container) {
     textInput: container.querySelector("#text-input"),
     build: container.querySelector("#build"),
     stats: container.querySelector("#stats"),
+    merges: container.querySelector("#merges"),
     forest: container.querySelector("#forest"),
     play: container.querySelector("#play"),
     prev: container.querySelector("#prev"),
@@ -161,19 +167,64 @@ export function renderHuffman(container) {
   function renderCodes() {
     if (!result || !result.root) { el.codes.innerHTML = `<p class="hint">Aún no hay códigos.</p>`; return; }
     const total = freqs.reduce((s, f) => s + f.freq, 0);
+    // Reordenar según el criterio del algoritmo: frecuencia y luego aparición.
     const rows = freqs
       .map((f) => ({ ...f, code: result.codes[f.symbol] || "" }))
-      .sort((a, b) => a.code.length - b.code.length || (a.symbol < b.symbol ? -1 : 1));
+      .sort((a, b) => a.freq - b.freq || a.order - b.order);
+
+    // Sumatorias de cada columna numérica.
+    let sumFreq = 0, sumProb = 0, sumBits = 0, sumWeighted = 0;
+    const body = rows.map((r) => {
+      const prob = r.freq / total;
+      const bits = r.code.length;
+      const weighted = prob * bits; // (Frec/Total) × bits = contribución a bits/símbolo
+      sumFreq += r.freq; sumProb += prob; sumBits += bits; sumWeighted += weighted;
+      return `<tr>
+        <td>${showSymbol(r.symbol)}</td>
+        <td>${r.freq}</td>
+        <td><code>${r.freq}/${total}</code> = ${prob.toFixed(3)}</td>
+        <td class="code">${r.code}</td>
+        <td>${bits}</td>
+        <td>${weighted.toFixed(3)}</td>
+      </tr>`;
+    }).join("");
+
     el.codes.innerHTML = `
       <table class="codes-table">
-        <tr><th>Símbolo</th><th>Frecuencia</th><th>Frec./Total</th><th>Código</th><th>Bits</th></tr>
-        ${rows.map((r) => `<tr>
-          <td>${showSymbol(r.symbol)}</td>
-          <td>${r.freq}</td>
-          <td><code>${r.freq}/${total}</code> = ${(r.freq / total).toFixed(3)}</td>
-          <td class="code">${r.code}</td>
-          <td>${r.code.length}</td>
-        </tr>`).join("")}
+        <tr>
+          <th>Símbolo</th><th>Frecuencia</th><th>Frec./Total</th>
+          <th>Código</th><th>Bits</th><th>(Frec/Total)×bits</th>
+        </tr>
+        ${body}
+        <tr style="background:var(--surface-2);font-weight:600;">
+          <td>Σ</td>
+          <td>${sumFreq}</td>
+          <td>${sumProb.toFixed(3)}</td>
+          <td>—</td>
+          <td>${sumBits}</td>
+          <td>${sumWeighted.toFixed(3)}</td>
+        </tr>
+      </table>
+      <p class="hint">La suma de la última columna es la <strong>longitud media</strong> del código: ${sumWeighted.toFixed(3)} bits/símbolo.</p>`;
+  }
+
+  // Tabla del paso a paso de las fusiones (con la composición entre paréntesis).
+  function renderMerges() {
+    if (!result || !result.merges || result.merges.length === 0) {
+      el.merges.innerHTML = `<p class="hint">Aún no hay sumas. Construye el árbol.</p>`;
+      return;
+    }
+    const rows = result.merges.map((m, i) => `<tr>
+      <td>${i + 1}</td>
+      <td>${escapeHtml(m.left)} (${m.leftFreq})</td>
+      <td>${escapeHtml(m.right)} (${m.rightFreq})</td>
+      <td class="code">${escapeHtml(m.result)}</td>
+      <td>${m.freq}</td>
+    </tr>`).join("");
+    el.merges.innerHTML = `
+      <table class="codes-table" style="text-align:left;">
+        <tr><th>Paso</th><th>Nodo A (frec)</th><th>Nodo B (frec)</th><th>Resultado (A+B)</th><th>Frecuencia</th></tr>
+        ${rows}
       </table>`;
   }
 
@@ -198,11 +249,12 @@ export function renderHuffman(container) {
   function focusTitle() { el.titulo.focus({ preventScroll: true }); }
 
   function build() {
-    if (freqs.length === 0) { el.status.textContent = "No hay símbolos para construir."; return; }
+    if (freqs.length === 0) { el.status.textContent = "Escribe un texto para construir el árbol."; return; }
     result = buildSteps(freqs);
     steps = result.steps;
     renderStats();
     renderCodes();
+    renderMerges();
     player.load(steps);
     focusTitle();
     player.play();
@@ -226,8 +278,11 @@ export function renderHuffman(container) {
   el.reset.addEventListener("click", () => player.reset());
   el.speed.addEventListener("change", () => player.setSpeed(parseInt(el.speed.value, 10)));
 
-  // --- Init ---
-  build();
+  // --- Init (vacío: sin texto ni árbol dibujado) ---
+  renderForest(null);
+  renderStats();
+  renderCodes();
+  renderMerges();
 
   return () => player.pause();
 }
