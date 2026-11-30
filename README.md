@@ -147,30 +147,38 @@ Luego abre <http://localhost:8000> en el navegador.
 
 ```
 .
-├── index.html              # Página principal
+├── index.html              # Cáscara: carga Tailwind, drawer y monta la app
 ├── css/
-│   └── styles.css          # Estilos globales
+│   ├── shell.css           # Estilos de la cáscara de navegación (maqueta)
+│   └── styles.css          # Estilos de los módulos de visualización (tema oscuro)
 └── js/
-    ├── main.js             # Punto de entrada y navegación
+    ├── app.js              # Navegación de 4 niveles, drawer y montaje de módulos
+    ├── illustrations.js    # Ilustraciones SVG de las tarjetas de temas
     ├── engine.js           # Motor de reproducción paso a paso (StepPlayer)
-    ├── algorithms/
-    │   └── search.js       # Lógica de los algoritmos (genera los "pasos")
-    └── modules/
-        ├── home.js         # Página de inicio
-        └── sequentialBinary.js  # UI del módulo de búsqueda
+    ├── algorithms/         # Lógica de cada algoritmo (genera los "pasos")
+    └── modules/            # UI de cada módulo (renderXxx(container))
 ```
 
 ### Arquitectura
 
-La idea central es separar **la lógica del algoritmo** de **la interfaz**:
+**Cáscara de navegación.** `js/app.js` define un árbol de temas (Búsquedas y
+Grafos → categorías → subtemas) y renderiza una interfaz de 4 niveles (inicio,
+rama, categoría, workspace) con un panel lateral (drawer) y tarjetas ilustradas.
+Cada subtema conectado a un módulo tiene un campo `module`; al entrar a su
+workspace, `app.js` monta ese módulo real sobre el lienzo (y limpia el anterior).
+
+**Módulos de visualización.** La idea central es separar **la lógica del
+algoritmo** de **la interfaz**:
 
 1. Cada algoritmo (en `js/algorithms/`) no se ejecuta de golpe: genera una lista
    de *pasos*. Cada paso describe qué resaltar y qué mensaje mostrar.
 2. El `StepPlayer` (en `js/engine.js`) reproduce esos pasos hacia adelante y
    hacia atrás, con play/pausa y control de velocidad.
-3. Cada módulo de UI (en `js/modules/`) dibuja la pantalla y pinta cada paso.
+3. Cada módulo de UI (en `js/modules/`) exporta `renderXxx(container)`, dibuja la
+   pantalla dentro de ese contenedor y pinta cada paso.
 
-Este patrón se reutilizará para los módulos de grafos.
+Los subtemas de **Grafos** aún no tienen módulo: muestran un placeholder
+«Próximamente» hasta que se construyan.
 
 ## Licencia
 

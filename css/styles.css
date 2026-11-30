@@ -18,41 +18,14 @@
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
-* { box-sizing: border-box; margin: 0; padding: 0; }
+/* Los módulos de visualización viven dentro de .module-host (tema oscuro),
+   embebidos en la cáscara clara. Acotamos el reset y la tipografía a ese host
+   para no pisar los estilos Tailwind de la navegación. */
+.module-host { box-sizing: border-box; font-family: var(--sans); line-height: 1.5; }
+.module-host *, .module-host *::before, .module-host *::after { box-sizing: border-box; }
 
-body {
-  font-family: var(--sans);
-  background: var(--bg);
-  color: var(--text);
-  line-height: 1.5;
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-}
-
-/* Header */
-.app-header {
-  padding: 1.25rem 1.5rem 0.75rem;
-  border-bottom: 1px solid var(--border);
-  background: linear-gradient(180deg, var(--surface), var(--bg));
-}
-.brand { display: flex; align-items: center; gap: 0.6rem; }
-.logo { font-size: 1.6rem; color: var(--accent); }
-.app-header h1 { font-size: 1.5rem; letter-spacing: -0.5px; }
-.tagline { color: var(--text-dim); font-size: 0.9rem; margin-top: 0.25rem; }
-
-/* Nav */
-.main-nav {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 1.25rem;
-  padding: 0.75rem 1.5rem;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
-}
-.nav-group { display: flex; align-items: center; gap: 0.5rem; }
-.nav-group-title { color: var(--text-dim); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.5px; }
+/* (Clases .app-header / .main-nav / .nav-item quedan por compatibilidad, pero
+   la navegación ahora la provee la cáscara Tailwind.) */
 .nav-item {
   background: var(--surface-2);
   color: var(--text);

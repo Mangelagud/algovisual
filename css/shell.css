@@ -1,0 +1,68 @@
+/* shell.css — Estilos de la cáscara de navegación (maqueta Tailwind). */
+
+.bg-app-grid {
+  background-color: #F4F7FB;
+  background-image:
+    radial-gradient(at 12% 8%, rgba(37, 99, 235, 0.07) 0px, transparent 45%),
+    radial-gradient(at 88% 12%, rgba(13, 148, 136, 0.07) 0px, transparent 45%),
+    linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 32px 32px, 32px 32px;
+}
+
+.canvas-grid {
+  background-color: #FAFBFD;
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+@keyframes fadeSlideUp {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-view { animation: fadeSlideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+.pill-active-busquedas {
+  background: linear-gradient(135deg, #2563EB 0%, #4F46E5 55%, #06B6D4 100%);
+  box-shadow: 0 6px 16px -3px rgba(37, 99, 235, 0.42);
+}
+.pill-active-grafos {
+  background: linear-gradient(135deg, #0D9488 0%, #10B981 55%, #7C3AED 100%);
+  box-shadow: 0 6px 16px -3px rgba(13, 148, 136, 0.42);
+}
+
+.visual-card {
+  transition: transform 0.26s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 0.26s cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 0.26s ease;
+}
+.visual-card:hover { transform: translateY(-6px); }
+.visual-card .card-svg { transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1); }
+.visual-card:hover .card-svg { transform: scale(1.06); }
+
+.drawer-tree-line { position: relative; }
+.drawer-tree-line::before {
+  content: ''; position: absolute; left: 11px; top: 0; bottom: 10px;
+  width: 1.5px; background: rgba(148, 163, 184, 0.22);
+}
+.drawer-tree-node { position: relative; }
+.drawer-tree-node::before {
+  content: ''; position: absolute; left: -13px; top: 50%;
+  width: 11px; height: 1.5px; background: rgba(148, 163, 184, 0.22);
+}
+
+.custom-scroll::-webkit-scrollbar { height: 5px; width: 5px; }
+.custom-scroll::-webkit-scrollbar-track { background: transparent; }
+.custom-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
+
+/* El workspace monta módulos que usan styles.css (tema oscuro). Les damos un
+   contenedor con fondo oscuro para que se vean bien dentro del lienzo claro. */
+.module-host {
+  background: var(--bg, #0f1420);
+  border-radius: 14px;
+  padding: 0.5rem 0.75rem;
+  color: var(--text, #e6eaf2);
+}
+.module-host .panel { box-shadow: none; }
