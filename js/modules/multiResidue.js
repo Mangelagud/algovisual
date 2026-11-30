@@ -19,10 +19,14 @@ import {
 export function renderMultiResidue(container) {
   const r = 2; // bits por nivel → 4 hijos
   const radix = 1 << r;
-  const keyBits = 6; // ancho de clave (6 bits => 0..63, 3 niveles de 2 bits)
+  let mode = "numbers"; // "numbers" (0..63, 6 bits) | "letters" (A–Z=1..26, 6 bits)
+  const keyBits = 6; // ancho fijo (6 bits => 3 niveles de 2 bits). Letras 1..26 caben.
   let root = null;
 
   const keyMax = () => Math.pow(2, keyBits) - 1;
+  // Muestra un valor según el modo (número tal cual, o letra A–Z si 1..26).
+  const show = (k) =>
+    mode === "letters" && k >= 1 && k <= 26 ? String.fromCharCode(64 + k) : String(k);
 
   container.innerHTML = `
     <section class="panel">
@@ -35,12 +39,18 @@ export function renderMultiResidue(container) {
       </p>
 
       <div class="controls">
-        <span class="hint">Claves 0–${keyMax()} (${keyBits} bits). Ejemplo: 42 = ${toBinary(42, keyBits)} → residuos ${toBinary(42, keyBits).match(/.{1,2}/g).join(" ")}.</span>
+        <label>Tipo de clave:
+          <select class="select" id="mode">
+            <option value="numbers">Números (0–${keyMax()})</option>
+            <option value="letters">Letras (A–Z)</option>
+          </select>
+        </label>
+        <span class="hint">Ejemplo: 42 = ${toBinary(42, keyBits)} → residuos ${toBinary(42, keyBits).match(/.{1,2}/g).join(" ")}.</span>
         <button class="btn secondary" id="rebuild">Reiniciar árbol</button>
       </div>
 
       <div class="controls">
-        <label>Clave (0–${keyMax()}):
+        <label id="key-label">Clave (0–${keyMax()}):
           <input class="input" id="key-input" type="number" min="0" max="${keyMax()}" style="width:90px" placeholder="valor" />
         </label>
         <button class="btn" id="insert">Insertar</button>
@@ -91,6 +101,8 @@ export function renderMultiResidue(container) {
 
   const el = {
     titulo: container.querySelector("#mr-titulo"),
+    mode: container.querySelector("#mode"),
+    keyLabel: container.querySelector("#key-label"),
     rebuild: container.querySelector("#rebuild"),
     keyInput: container.querySelector("#key-input"),
     insert: container.querySelector("#insert"),
@@ -174,9 +186,9 @@ export function renderMultiResidue(container) {
     el.viz.innerHTML = `<svg width="${width}" height="${h}" viewBox="0 0 ${width} ${h}">${svgEdges}${svgNodes}</svg>`;
   }
 
-  // Las claves son números; se muestran tal cual.
+  // Muestra la clave según el modo (número o letra A–Z).
   function codeToLabel(k) {
-    return k;
+    return show(k);
   }
 
   function renderStats() {
@@ -217,12 +229,38 @@ export function renderMultiResidue(container) {
   function focusTitle() { el.titulo.focus({ preventScroll: true }); }
 
   function readKey() {
+    if (mode === "letters") {
+      const raw = (el.keyInput.value || "").trim().toUpperCase();
+      if (!/^[A-Z]$/.test(raw)) {
+        el.status.textContent = "Ingresa una sola letra de la A a la Z.";
+        return null;
+      }
+      el.keyInput.value = raw;
+      return raw.charCodeAt(0) - 64; // A=1 … Z=26
+    }
     const k = parseInt(el.keyInput.value, 10);
     if (Number.isNaN(k) || k < 0 || k > keyMax()) {
       el.status.textContent = `Ingresa una clave entre 0 y ${keyMax()}.`;
       return null;
     }
     return k;
+  }
+
+  // Ajusta la etiqueta/entrada según el modo (no reinicia: ancho de bits común).
+  function applyMode() {
+    if (mode === "letters") {
+      el.keyLabel.childNodes[0].nodeValue = "Letra (A–Z): ";
+      el.keyInput.type = "text";
+      el.keyInput.maxLength = 2;
+      el.keyInput.placeholder = "A";
+      el.keyInput.style.textTransform = "uppercase";
+    } else {
+      el.keyLabel.childNodes[0].nodeValue = `Clave (0–${keyMax()}): `;
+      el.keyInput.type = "number";
+      el.keyInput.placeholder = "valor";
+      el.keyInput.style.textTransform = "none";
+    }
+    el.keyInput.value = "";
   }
 
   function doInsert(key) {
@@ -267,7 +305,19 @@ export function renderMultiResidue(container) {
   el.search.addEventListener("click", () => { const k = readKey(); if (k !== null) doSearch(k); });
   el.delete.addEventListener("click", () => { const k = readKey(); if (k !== null) doDelete(k); });
   el.keyInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { const k = readKey(); if (k !== null) doInsert(k); } });
-  el.random.addEventListener("click", () => { const k = Math.floor(Math.random() * (keyMax() + 1)); el.keyInput.value = k; doInsert(k); });
+  el.random.addEventListener("click", () => {
+    const k = mode === "letters" ? 1 + Math.floor(Math.random() * 26) : Math.floor(Math.random() * (keyMax() + 1));
+    el.keyInput.value = show(k);
+    doInsert(k);
+  });
+  el.mode.addEventListener("change", () => {
+    // El ancho de bits es común (6), así que cambiar de modo NO reinicia:
+    // solo cambia la interpretación/visualización. Pero para evitar mezclar
+    // letras y números en el mismo árbol, reiniciamos al cambiar.
+    mode = el.mode.value;
+    applyMode();
+    rebuild();
+  });
   el.play.addEventListener("click", () => {
     if (player.isPlaying()) { player.pause(); el.play.textContent = "▶ Reproducir"; }
     else if (steps.length) { focusTitle(); player.play(); el.play.textContent = "⏸ Pausa"; }
@@ -276,6 +326,7 @@ export function renderMultiResidue(container) {
   el.prev.addEventListener("click", () => player.prev());
   el.speed.addEventListener("change", () => player.setSpeed(parseInt(el.speed.value, 10)));
 
+  applyMode();
   renderStats(); renderTree(null);
   return () => player.pause();
 }

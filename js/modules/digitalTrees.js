@@ -25,15 +25,17 @@ import {
 
 export function renderDigitalTrees(container) {
   // --- Estado ---
-  // Las claves son LETRAS A–Z numeradas 1..26 (A=1, B=2, …, Z=26). Se ramifica
-  // por los bits de ese número. 26 = 11010, así que caben en 5 bits.
+  // Modo de clave: "letters" (A–Z = 1..26, 5 bits) o "numbers" (0..63, 6 bits).
+  // Las letras usan su número 1..26; los números se usan tal cual.
   let kind = "dst"; // "dst" | "trie"
-  const keyBits = 5; // fijo: suficiente para 1..26
+  let mode = "letters"; // "letters" | "numbers"
+  let keyBits = 5;
   let root = null;
 
   const keyMax = () => Math.pow(2, keyBits) - 1;
-  // Convierte un código 1..26 en su letra (A..Z); para mostrar en nodos/panel.
-  const codeToLetter = (code) => String.fromCharCode(64 + code);
+  // Formatea un código para mostrar: letra si modo letras, número si no.
+  const codeToLetter = (code) =>
+    mode === "letters" ? String.fromCharCode(64 + code) : String(code);
 
   container.innerHTML = `
     <section class="panel">
@@ -41,9 +43,7 @@ export function renderDigitalTrees(container) {
       <p>
         Los <strong>árboles digitales</strong> ramifican según los <strong>bits</strong>
         de la clave (0 = izquierda, 1 = derecha), leídos del bit más significativo
-        al menos significativo, un bit por nivel. Las claves son
-        <strong>letras A–Z</strong> numeradas 1 a 26 (A=1 … Z=26): se usan los
-        bits de ese número (5 bits) para ramificar.
+        al menos significativo, un bit por nivel.
       </p>
 
       <div class="tabs">
@@ -52,13 +52,19 @@ export function renderDigitalTrees(container) {
       </div>
 
       <div class="controls">
-        <span class="hint">Cada letra se numera 1–26 en 5 bits (A = 1 = 00001, M = 13 = 01101, Z = 26 = 11010).</span>
+        <label>Tipo de clave:
+          <select class="select" id="mode">
+            <option value="letters">Letras (A–Z)</option>
+            <option value="numbers">Números (0–63)</option>
+          </select>
+        </label>
+        <span class="hint" id="mode-hint"></span>
         <button class="btn secondary" id="rebuild">Reiniciar árbol</button>
       </div>
 
       <div class="controls">
-        <label>Letra (A–Z):
-          <input class="input" id="key-input" type="text" maxlength="1" style="width:70px; text-transform:uppercase;" placeholder="A" />
+        <label id="key-label">Letra (A–Z):
+          <input class="input" id="key-input" type="text" maxlength="2" style="width:70px; text-transform:uppercase;" placeholder="A" />
         </label>
         <button class="btn" id="insert">Insertar</button>
         <button class="btn secondary" id="search">Buscar</button>
@@ -114,6 +120,9 @@ export function renderDigitalTrees(container) {
   const el = {
     titulo: container.querySelector("#dt-titulo"),
     tabs: container.querySelectorAll(".tab"),
+    mode: container.querySelector("#mode"),
+    modeHint: container.querySelector("#mode-hint"),
+    keyLabel: container.querySelector("#key-label"),
     rebuild: container.querySelector("#rebuild"),
     keyInput: container.querySelector("#key-input"),
     insert: container.querySelector("#insert"),
@@ -206,7 +215,29 @@ export function renderDigitalTrees(container) {
   function renderStats() {
     el.statCount.textContent = countKeys(root);
     el.statHeight.textContent = height(root);
-    el.statBits.textContent = `${keyBits} (A–Z)`;
+    el.statBits.textContent = mode === "letters" ? `${keyBits} (A–Z)` : `${keyBits} (0–${keyMax()})`;
+  }
+
+  // Ajusta bits, etiqueta de entrada y pista según el modo de clave.
+  function applyMode() {
+    if (mode === "letters") {
+      keyBits = 5; // 1..26
+      el.keyLabel.childNodes[0].nodeValue = "Letra (A–Z): ";
+      el.keyInput.type = "text";
+      el.keyInput.maxLength = 2;
+      el.keyInput.placeholder = "A";
+      el.keyInput.style.textTransform = "uppercase";
+      el.modeHint.textContent = "Letras A–Z numeradas 1–26 (5 bits): A=1=00001 … Z=26=11010.";
+    } else {
+      keyBits = 6; // 0..63
+      el.keyLabel.childNodes[0].nodeValue = "Número (0–63): ";
+      el.keyInput.type = "number";
+      el.keyInput.maxLength = 3;
+      el.keyInput.placeholder = "0";
+      el.keyInput.style.textTransform = "none";
+      el.modeHint.textContent = "Números 0–63 (6 bits): 42=101010.";
+    }
+    el.keyInput.value = "";
   }
 
   function renderLog(steps, currentIndex) {
@@ -296,14 +327,13 @@ export function renderDigitalTrees(container) {
   let currentKey = null;
   function detailFor(step) {
     if (currentKey === null) return "";
-    const letter = codeToLetter(currentKey);
-    const top = `Clave buscada: <strong>${letter}</strong> = ${currentKey} → <span class="bit-string">${bitsHtml(currentKey, step)}</span>`;
+    const lab = (c) => (mode === "letters" ? `${codeToLetter(c)} = ${c}` : `${c}`);
+    const top = `Clave buscada: <strong>${lab(currentKey)}</strong> → <span class="bit-string">${bitsHtml(currentKey, step)}</span>`;
 
     let bottom = "";
     const node = step && step.nodeId != null ? findNode(root, step.nodeId) : null;
     if (node && node.key !== null && node.key !== undefined) {
-      const nl = codeToLetter(node.key);
-      bottom = `<br>Comparando con: <strong>${nl}</strong> = ${node.key} → <span class="bit-string">${bitsHtml(node.key, step)}</span>`;
+      bottom = `<br>Comparando con: <strong>${lab(node.key)}</strong> → <span class="bit-string">${bitsHtml(node.key, step)}</span>`;
     } else if (node) {
       bottom = `<br>Comparando con: nodo interno (ramifica por bit)`;
     }
@@ -316,13 +346,22 @@ export function renderDigitalTrees(container) {
 
   // Lee una LETRA A–Z y devuelve su código 1..26 (o null si no es válida).
   function readKey() {
-    const raw = (el.keyInput.value || "").trim().toUpperCase();
-    if (!/^[A-Z]$/.test(raw)) {
-      el.status.textContent = "Ingresa una sola letra de la A a la Z.";
+    if (mode === "letters") {
+      const raw = (el.keyInput.value || "").trim().toUpperCase();
+      if (!/^[A-Z]$/.test(raw)) {
+        el.status.textContent = "Ingresa una sola letra de la A a la Z.";
+        return null;
+      }
+      el.keyInput.value = raw;
+      return raw.charCodeAt(0) - 64; // A=1 … Z=26
+    }
+    // Modo números.
+    const n = parseInt(el.keyInput.value, 10);
+    if (Number.isNaN(n) || n < 0 || n > keyMax()) {
+      el.status.textContent = `Ingresa un número entre 0 y ${keyMax()}.`;
       return null;
     }
-    el.keyInput.value = raw;
-    return raw.charCodeAt(0) - 64; // A=1 … Z=26
+    return n;
   }
 
   // --- Operaciones ---
@@ -434,9 +473,20 @@ export function renderDigitalTrees(container) {
     }
   });
   el.random.addEventListener("click", () => {
-    const k = 1 + Math.floor(Math.random() * 26); // 1..26 => A..Z
+    const k =
+      mode === "letters"
+        ? 1 + Math.floor(Math.random() * 26) // 1..26 => A..Z
+        : Math.floor(Math.random() * (keyMax() + 1)); // 0..keyMax
     el.keyInput.value = codeToLetter(k);
     doInsert(k);
+  });
+
+  // Cambiar el tipo de clave: NO se bloquea, pero reinicia el árbol porque el
+  // ancho de bits cambia entre letras (5) y números (6).
+  el.mode.addEventListener("change", () => {
+    mode = el.mode.value;
+    applyMode();
+    rebuild();
   });
 
   el.play.addEventListener("click", () => {
@@ -454,6 +504,7 @@ export function renderDigitalTrees(container) {
   el.speed.addEventListener("change", () => player.setSpeed(parseInt(el.speed.value, 10)));
 
   // --- Inicialización ---
+  applyMode();
   renderInfo();
   renderStats();
   renderTree(null);

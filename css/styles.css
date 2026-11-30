@@ -375,4 +375,5 @@ label { color: var(--text-dim); font-size: 0.85rem; }
 .index-cell.probe { border-color: var(--compare); background: rgba(255,176,32,0.15); }
 .index-cell.found { border-color: var(--found); background: rgba(55,208,138,0.2); }
 .index-cell.block { border-color: var(--accent); }
-.index-data { display: flex; flex-wrap: wrap; gap: 0.3rem; max-width: 420px; }
+.index-data { display: flex; flex-wrap: nowrap; gap: 0.3rem; overflow-x: auto; max-width: 100%; padding-bottom: 0.4rem; }
+.index-data .index-cell { flex: 0 0 auto; }
