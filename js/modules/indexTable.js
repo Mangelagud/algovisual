@@ -10,8 +10,10 @@ import {
   searchMultilevel,
 } from "../algorithms/indexTable.js";
 
-export function renderIndexTable(container) {
-  let mode = "simple"; // "simple" | "multilevel"
+export function renderIndexTable(container, ctx = {}) {
+  // El modo lo decide la cáscara según el subtema (un_nivel -> simple,
+  // multinivel -> multilevel). Si no viene, por defecto "simple".
+  let mode = ctx.mode === "multilevel" ? "multilevel" : "simple";
   let blockSize = 4;
   let data = defaultData();
   let index = buildSparseIndex(data, blockSize);
@@ -25,18 +27,7 @@ export function renderIndexTable(container) {
   container.innerHTML = `
     <section class="panel">
       <h2 id="it-titulo" tabindex="-1">Tablas de índices</h2>
-      <p>
-        Los datos están ordenados en un <strong>área de datos</strong>. Una
-        <strong>tabla índice</strong> (disperso: una entrada por bloque) acelera
-        la búsqueda: primero se localiza el bloque por el índice y luego se busca
-        dentro de él. El índice <strong>multinivel</strong> añade un índice sobre
-        el índice para reducir accesos.
-      </p>
-
-      <div class="tabs">
-        <button class="tab active" data-mode="simple">Índice simple (disperso)</button>
-        <button class="tab" data-mode="multilevel">Índice multinivel</button>
-      </div>
+      <p id="it-desc"></p>
 
       <div class="controls">
         <label>Tamaño de bloque:
@@ -92,7 +83,7 @@ export function renderIndexTable(container) {
 
   const el = {
     titulo: container.querySelector("#it-titulo"),
-    tabs: container.querySelectorAll(".tab"),
+    desc: container.querySelector("#it-desc"),
     blockInput: container.querySelector("#block-input"),
     rebuild: container.querySelector("#rebuild"),
     randomData: container.querySelector("#random-data"),
@@ -243,15 +234,8 @@ export function renderIndexTable(container) {
   }
 
   // --- Eventos ---
-  el.tabs.forEach((tab) => {
-    tab.addEventListener("click", () => {
-      el.tabs.forEach((t) => t.classList.remove("active"));
-      tab.classList.add("active");
-      mode = tab.dataset.mode;
-      steps = []; player.pause(); el.counter.textContent = ""; el.log.innerHTML = "";
-      renderStats("—"); renderInfo(); render(null);
-    });
-  });
+  // (El modo simple/multinivel lo fija la cáscara según el subtema; el módulo
+  // ya no tiene pestañas internas propias.)
   el.rebuild.addEventListener("click", rebuildIndices);
   el.randomData.addEventListener("click", () => {
     // Generar datos ordenados aleatorios (crecientes, sin repetir).
@@ -272,7 +256,23 @@ export function renderIndexTable(container) {
   el.prev.addEventListener("click", () => player.prev());
   el.speed.addEventListener("change", () => player.setSpeed(parseInt(el.speed.value, 10)));
 
+  // Título y descripción según el modo (fijado por la cáscara).
+  function renderHeader() {
+    if (mode === "multilevel") {
+      el.titulo.textContent = "Tablas de índices — Multinivel";
+      el.desc.innerHTML = `Un índice de <strong>2º nivel</strong> acota el bloque del índice
+        de 1er nivel, que a su vez acota el bloque de datos. Reduce los accesos cuando el
+        índice de primer nivel es grande.`;
+    } else {
+      el.titulo.textContent = "Tablas de índices — Un nivel";
+      el.desc.innerHTML = `Los datos están ordenados en un <strong>área de datos</strong>. Una
+        <strong>tabla índice</strong> disperso (una entrada por bloque) localiza el bloque y
+        luego se busca dentro de él.`;
+    }
+  }
+
   // --- Init ---
+  renderHeader();
   renderStats("—"); renderInfo(); render(null);
   return () => player.pause();
 }

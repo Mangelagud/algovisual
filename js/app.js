@@ -403,7 +403,15 @@ function render() {
     const subtopic = branch.categories[state.categoryId].subtopics[state.subtopicId];
     const host = document.getElementById("moduleHost");
     const fn = subtopic.module && MODULES[subtopic.module];
-    if (host && fn) activeCleanup = fn(host) || null;
+    if (host && fn) {
+      // Contexto por subtema: el módulo de índices arranca en el modo del
+      // subtema (un_nivel -> simple, multinivel -> multilevel).
+      const ctx = {};
+      if (subtopic.module === "index-table") {
+        ctx.mode = state.subtopicId === "multinivel" ? "multilevel" : "simple";
+      }
+      activeCleanup = fn(host, ctx) || null;
+    }
   }
 }
 
