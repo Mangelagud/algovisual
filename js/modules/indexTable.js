@@ -31,7 +31,10 @@ export function renderIndexTable(container, ctx = {}) {
 
       <div class="controls">
         <label>Tamaño de bloque:
-          <input class="input" id="block-input" type="number" min="2" max="8" style="width:70px" value="4" />
+          <input class="input" id="block-input" type="number" min="2" max="100" style="width:80px" value="4" />
+        </label>
+        <label>Cantidad de datos:
+          <input class="input" id="count-input" type="number" min="1" max="5000" style="width:90px" value="16" />
         </label>
         <button class="btn secondary" id="rebuild">Reconstruir índices</button>
         <button class="btn secondary" id="random-data">Datos aleatorios</button>
@@ -85,6 +88,7 @@ export function renderIndexTable(container, ctx = {}) {
     titulo: container.querySelector("#it-titulo"),
     desc: container.querySelector("#it-desc"),
     blockInput: container.querySelector("#block-input"),
+    countInput: container.querySelector("#count-input"),
     rebuild: container.querySelector("#rebuild"),
     randomData: container.querySelector("#random-data"),
     keyInput: container.querySelector("#key-input"),
@@ -114,11 +118,47 @@ export function renderIndexTable(container, ctx = {}) {
     el.layout.appendChild(colData(step));
   }
 
+  const UMBRAL = 40; // si una columna tiene más de esto, se comprime
+
+  // Devuelve los índices a dibujar (con "gap" donde se omite), mostrando las
+  // primeras, las últimas y el entorno del índice activo del paso.
+  function visibleRows(total, activeIdx) {
+    if (total <= UMBRAL) return Array.from({ length: total }, (_, i) => i);
+    const keep = new Set([0, 1, 2, total - 3, total - 2, total - 1]);
+    if (Number.isInteger(activeIdx)) {
+      for (let d = -2; d <= 2; d++) {
+        const k = activeIdx + d;
+        if (k >= 0 && k < total) keep.add(k);
+      }
+    }
+    const sorted = [...keep].filter((k) => k >= 0 && k < total).sort((a, b) => a - b);
+    const out = [];
+    let prev = -1;
+    for (const k of sorted) {
+      if (k > prev + 1) out.push("gap");
+      out.push(k);
+      prev = k;
+    }
+    return out;
+  }
+
+  function gapCell() {
+    const cell = document.createElement("div");
+    cell.className = "index-cell";
+    cell.style.cssText = "justify-content:center;border-style:dashed;opacity:0.6;";
+    cell.innerHTML = `<span class="ic-idx">⋮</span>`;
+    return cell;
+  }
+
   function colIndex(title, arr, area, step) {
     const col = document.createElement("div");
     col.className = "index-col";
     col.innerHTML = `<h4>${title}</h4>`;
-    arr.forEach((e, i) => {
+    const active = step && step.area === area ? step.idx : null;
+    for (const tok of visibleRows(arr.length, active)) {
+      if (tok === "gap") { col.appendChild(gapCell()); continue; }
+      const i = tok;
+      const e = arr[i];
       const cell = document.createElement("div");
       cell.className = "index-cell";
       if (step && step.area === area) {
@@ -127,7 +167,7 @@ export function renderIndexTable(container, ctx = {}) {
       }
       cell.innerHTML = `<span class="ic-idx">[${i}]</span><span class="ic-key">${e.key}</span><span class="ic-ptr">→ ${e.pos}</span>`;
       col.appendChild(cell);
-    });
+    }
     return col;
   }
 
@@ -137,7 +177,11 @@ export function renderIndexTable(container, ctx = {}) {
     col.innerHTML = `<h4>Área de datos</h4>`;
     const grid = document.createElement("div");
     grid.className = "index-data";
-    data.forEach((v, i) => {
+    const active = step && step.area === "data" ? step.idx : null;
+    for (const tok of visibleRows(data.length, active)) {
+      if (tok === "gap") { grid.appendChild(gapCell()); continue; }
+      const i = tok;
+      const v = data[i];
       const cell = document.createElement("div");
       cell.className = "index-cell";
       if (step && step.area === "data") {
@@ -146,7 +190,7 @@ export function renderIndexTable(container, ctx = {}) {
       }
       cell.innerHTML = `<span class="ic-idx">[${i}]</span><span class="ic-key">${v}</span>`;
       grid.appendChild(cell);
-    });
+    }
     col.appendChild(grid);
     return col;
   }
@@ -222,15 +266,26 @@ export function renderIndexTable(container, ctx = {}) {
 
   function rebuildIndices() {
     const b = parseInt(el.blockInput.value, 10);
-    if (Number.isNaN(b) || b < 2 || b > 8) { el.status.textContent = "El tamaño de bloque debe estar entre 2 y 8."; return; }
+    if (Number.isNaN(b) || b < 2 || b > 100) { el.status.textContent = "El tamaño de bloque debe estar entre 2 y 100."; return; }
     blockSize = b;
     index = buildSparseIndex(data, blockSize);
     lvl2 = buildSecondLevel(index, blockSize);
     steps = [];
     player.pause();
     el.counter.textContent = ""; el.log.innerHTML = "";
-    el.status.textContent = `Índices reconstruidos (bloque ${blockSize}).`;
+    el.status.textContent = `Índices reconstruidos: ${data.length} datos, bloque ${blockSize}.`;
     renderStats("—"); renderInfo(); render(null);
+  }
+
+  // Genera `n` claves ordenadas crecientes (eficiente para N grande).
+  function generateData(n) {
+    const out = new Array(n);
+    let v = Math.floor(Math.random() * 5);
+    for (let i = 0; i < n; i++) {
+      v += 1 + Math.floor(Math.random() * 6); // paso 1..6, siempre creciente
+      out[i] = v;
+    }
+    return out;
   }
 
   // --- Eventos ---
@@ -238,12 +293,9 @@ export function renderIndexTable(container, ctx = {}) {
   // ya no tiene pestañas internas propias.)
   el.rebuild.addEventListener("click", rebuildIndices);
   el.randomData.addEventListener("click", () => {
-    // Generar datos ordenados aleatorios (crecientes, sin repetir).
-    const n = 12 + Math.floor(Math.random() * 8);
-    const set = new Set();
-    let v = Math.floor(Math.random() * 5);
-    while (set.size < n) { v += 1 + Math.floor(Math.random() * 6); set.add(v); }
-    data = [...set].sort((a, b) => a - b);
+    const n = parseInt(el.countInput.value, 10);
+    if (Number.isNaN(n) || n < 1 || n > 5000) { el.status.textContent = "La cantidad de datos debe estar entre 1 y 5000."; return; }
+    data = generateData(n);
     rebuildIndices();
   });
   el.search.addEventListener("click", doSearch);
