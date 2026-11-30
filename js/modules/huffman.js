@@ -28,16 +28,9 @@ export function renderHuffman(container) {
 
       <div class="controls">
         <label>Texto:
-          <input class="input" id="text-input" style="width:280px" value="abracadabra" />
+          <input class="input" id="text-input" style="width:280px" value="ciencias" />
         </label>
         <button class="btn" id="build">Construir desde texto</button>
-      </div>
-      <p class="hint">O edita las frecuencias directamente abajo y pulsa «Reconstruir».</p>
-
-      <div class="controls" id="freq-row"></div>
-      <div class="controls">
-        <button class="btn secondary" id="rebuild">Reconstruir con estas frecuencias</button>
-        <button class="btn secondary" id="add-sym">+ Símbolo</button>
       </div>
 
       <div class="stat-row" id="stats"></div>
@@ -78,9 +71,6 @@ export function renderHuffman(container) {
     titulo: container.querySelector("#huff-titulo"),
     textInput: container.querySelector("#text-input"),
     build: container.querySelector("#build"),
-    freqRow: container.querySelector("#freq-row"),
-    rebuild: container.querySelector("#rebuild"),
-    addSym: container.querySelector("#add-sym"),
     stats: container.querySelector("#stats"),
     forest: container.querySelector("#forest"),
     play: container.querySelector("#play"),
@@ -93,35 +83,6 @@ export function renderHuffman(container) {
     log: container.querySelector("#log"),
     codes: container.querySelector("#codes"),
   };
-
-  // --- Editor de frecuencias ---
-  function renderFreqEditor() {
-    el.freqRow.innerHTML = "";
-    freqs.forEach((f, i) => {
-      const wrap = document.createElement("span");
-      wrap.style.cssText = "display:inline-flex;gap:0.2rem;align-items:center;";
-      wrap.innerHTML = `
-        <input class="input" data-sym="${i}" maxlength="1" style="width:40px;text-align:center" value="${escapeAttr(f.symbol)}" />
-        <input class="input" data-freq="${i}" type="number" min="1" style="width:56px" value="${f.freq}" />`;
-      el.freqRow.appendChild(wrap);
-    });
-  }
-
-  function readFreqEditor() {
-    const syms = el.freqRow.querySelectorAll("[data-sym]");
-    const frs = el.freqRow.querySelectorAll("[data-freq]");
-    const out = [];
-    const seen = new Set();
-    for (let i = 0; i < syms.length; i++) {
-      const s = syms[i].value;
-      const fr = parseInt(frs[i].value, 10);
-      if (!s || Number.isNaN(fr) || fr < 1) continue;
-      if (seen.has(s)) continue; // ignora símbolos repetidos
-      seen.add(s);
-      out.push({ symbol: s, freq: fr });
-    }
-    return out;
-  }
 
   // --- Layout del bosque (varios árboles lado a lado) ---
   function layoutTree(root, offsetX) {
@@ -199,13 +160,20 @@ export function renderHuffman(container) {
 
   function renderCodes() {
     if (!result || !result.root) { el.codes.innerHTML = `<p class="hint">Aún no hay códigos.</p>`; return; }
+    const total = freqs.reduce((s, f) => s + f.freq, 0);
     const rows = freqs
       .map((f) => ({ ...f, code: result.codes[f.symbol] || "" }))
       .sort((a, b) => a.code.length - b.code.length || (a.symbol < b.symbol ? -1 : 1));
     el.codes.innerHTML = `
       <table class="codes-table">
-        <tr><th>Símbolo</th><th>Frecuencia</th><th>Código</th><th>Bits</th></tr>
-        ${rows.map((r) => `<tr><td>${showSymbol(r.symbol)}</td><td>${r.freq}</td><td class="code">${r.code}</td><td>${r.code.length}</td></tr>`).join("")}
+        <tr><th>Símbolo</th><th>Frecuencia</th><th>Frec./Total</th><th>Código</th><th>Bits</th></tr>
+        ${rows.map((r) => `<tr>
+          <td>${showSymbol(r.symbol)}</td>
+          <td>${r.freq}</td>
+          <td><code>${r.freq}/${total}</code> = ${(r.freq / total).toFixed(3)}</td>
+          <td class="code">${r.code}</td>
+          <td>${r.code.length}</td>
+        </tr>`).join("")}
       </table>`;
   }
 
@@ -244,19 +212,10 @@ export function renderHuffman(container) {
   // --- Eventos ---
   el.build.addEventListener("click", () => {
     freqs = frequenciesOf(el.textInput.value || "");
-    renderFreqEditor();
     build();
   });
-  el.rebuild.addEventListener("click", () => {
-    const f = readFreqEditor();
-    if (f.length === 0) { el.status.textContent = "Define al menos un símbolo con frecuencia ≥ 1."; return; }
-    freqs = f;
-    build();
-  });
-  el.addSym.addEventListener("click", () => {
-    freqs = readFreqEditor();
-    freqs.push({ symbol: "", freq: 1 });
-    renderFreqEditor();
+  el.textInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { freqs = frequenciesOf(el.textInput.value || ""); build(); }
   });
   el.play.addEventListener("click", () => {
     if (player.isPlaying()) { player.pause(); el.play.textContent = "▶ Reproducir"; }
@@ -268,7 +227,6 @@ export function renderHuffman(container) {
   el.speed.addEventListener("change", () => player.setSpeed(parseInt(el.speed.value, 10)));
 
   // --- Init ---
-  renderFreqEditor();
   build();
 
   return () => player.pause();
@@ -276,7 +234,4 @@ export function renderHuffman(container) {
 
 function escapeHtml(s) {
   return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
-function escapeAttr(s) {
-  return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 }
