@@ -127,14 +127,21 @@ export function renderHuffman(container) {
   function layoutTree(root, offsetX) {
     const nodes = [], edges = [];
     let x = offsetX;
-    const levelH = 58, nodeR = 18;
+    const levelH = 58;
+    // Post-orden: posicionamos AMBOS hijos antes de centrar al padre. Las hojas
+    // consumen una columna; los internos se centran sobre sus hijos.
     (function assign(n, depth) {
       if (!n) return;
-      assign(n.left, depth + 1);
-      if (!n.left && !n.right) { n._x = x; x += 52; }
-      else n._x = (n.left._x + (n.right ? n.right._x : n.left._x)) / 2;
       n._y = depth * levelH + 30;
+      if (!n.left && !n.right) {
+        n._x = x;
+        x += 52;
+        return;
+      }
+      assign(n.left, depth + 1);
       assign(n.right, depth + 1);
+      const kids = [n.left, n.right].filter(Boolean);
+      n._x = kids.reduce((s, k) => s + k._x, 0) / kids.length;
     })(root, 0);
     (function collect(n, parent, lbl) {
       if (!n) return;
