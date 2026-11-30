@@ -12,7 +12,7 @@ universitarios.
 | 1. Búsqueda | Hashing y colisiones | ✅ Disponible |
 | 1. Búsqueda | Árboles digitales (DST y trie por residuos) | ✅ Disponible |
 | 1. Búsqueda | Residuos múltiple (trie R-ario) | ✅ Disponible |
-| 1. Búsqueda | Tablas de índices (simple y multinivel) | ✅ Disponible |
+| 1. Búsqueda | Índices para archivos (primario/secundario, denso/disperso, multinivel) | ✅ Disponible |
 | Extra | Árbol de Huffman (codificación) | ✅ Disponible |
 | 1. Búsqueda | Índices para archivos | ⏳ Planificado |
 | 2. Grafos | Definiciones, recorridos, representaciones | ⏳ Planificado |
@@ -110,13 +110,17 @@ universitarios.
 - Insertar, buscar y eliminar con animación paso a paso; la colisión de prefijo
   se anima creando los nodos internos residuo a residuo.
 
-### Módulo de tablas de índices
+### Módulo de índices para archivos
 
-- **Área de datos** ordenada + **tabla índice** disperso (una entrada por
-  bloque). La búsqueda localiza el bloque por el índice y luego recorre el
-  bloque en los datos.
-- Modo **simple** y modo **multinivel** (un índice sobre el índice).
-- Cuenta de accesos en vivo y panel de complejidad por fases.
+- **Índice primario** (archivo ordenado, índice disperso o denso) e **índice
+  secundario** (archivo no ordenado → índice denso que apunta a la posición
+  real del registro).
+- **Denso** (una entrada por registro) vs **disperso** (una entrada por bloque).
+- **Un nivel** y **multinivel** (un índice sobre el índice de 1er nivel).
+- **Cálculo de accesos a disco**: cada bloque leído = 1 acceso; la búsqueda en
+  el índice ordenado es binaria. Panel con la fórmula por caso
+  (p. ej. `⌈log₂(bloques)⌉ + 1`) y conteo en vivo durante la animación.
+- Soporta miles de registros con compresión visual de las columnas.
 
 ### Módulo de Huffman (extra)
 

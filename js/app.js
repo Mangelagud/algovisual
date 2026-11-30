@@ -48,7 +48,7 @@ const TREE_DATA = {
         },
       },
       indices: {
-        id: "indices", title: "Búsquedas por Índices", prompt: "Seleccione un tipo de índice", svgKey: "cat_indices",
+        id: "indices", title: "Índices para archivos", prompt: "Seleccione el número de niveles", svgKey: "cat_indices",
         subtopics: {
           un_nivel:   { id: "un_nivel",   title: "Un Nivel",   svgKey: "idx_un_nivel",   module: "index-table" },
           multinivel: { id: "multinivel", title: "Multinivel", svgKey: "idx_multinivel", module: "index-table" },
