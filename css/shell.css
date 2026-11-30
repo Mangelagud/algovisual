@@ -60,9 +60,8 @@
 /* El workspace monta módulos que usan styles.css (tema oscuro). Les damos un
    contenedor con fondo oscuro para que se vean bien dentro del lienzo claro. */
 .module-host {
-  background: var(--bg, #0f1420);
+  background: #FAFBFD;
   border-radius: 14px;
   padding: 0.5rem 0.75rem;
-  color: var(--text, #e6eaf2);
+  color: #0F172A;
 }
-.module-host .panel { box-shadow: none; }
