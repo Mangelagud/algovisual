@@ -30,6 +30,16 @@ export function renderHome(container) {
           <p>Árbol de búsqueda digital (DST) y trie por residuos: inserción y búsqueda por los bits de la clave, paso a paso.</p>
           <button class="btn" data-goto="digital-trees">Abrir módulo →</button>
         </div>
+        <div class="panel" style="margin:0;">
+          <h3 style="margin-top:0;">Residuos múltiple</h3>
+          <p>Trie R-ario: ramifica por grupos de 2 bits (4 hijos por nodo), con inserción, búsqueda y eliminación animadas.</p>
+          <button class="btn" data-goto="multi-residue">Abrir módulo →</button>
+        </div>
+        <div class="panel" style="margin:0;">
+          <h3 style="margin-top:0;">Tablas de índices</h3>
+          <p>Índice disperso simple y multinivel sobre un área de datos ordenada, con conteo de accesos.</p>
+          <button class="btn" data-goto="index-table">Abrir módulo →</button>
+        </div>
         <div class="panel" style="margin:0; opacity:0.6;">
           <h3 style="margin-top:0;">Grafos</h3>
           <p>Grafos y árboles editables, recorridos y más. En construcción.</p>

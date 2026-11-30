@@ -11,7 +11,9 @@ universitarios.
 | 1. Búsqueda | Secuencial y binaria | ✅ Disponible |
 | 1. Búsqueda | Hashing y colisiones | ✅ Disponible |
 | 1. Búsqueda | Árboles digitales (DST y trie por residuos) | ✅ Disponible |
-| 1. Búsqueda | Residuos múltiple, tablas de índices, métodos elementales | ⏳ Planificado |
+| 1. Búsqueda | Residuos múltiple (trie R-ario) | ✅ Disponible |
+| 1. Búsqueda | Tablas de índices (simple y multinivel) | ✅ Disponible |
+| 1. Búsqueda | Métodos elementales (rejilla, árboles 2D) | ⏳ Planificado |
 | 1. Búsqueda | Índices para archivos | ⏳ Planificado |
 | 2. Grafos | Definiciones, recorridos, representaciones | ⏳ Planificado |
 | 2. Grafos | Árboles de expansión (Prim, Kruskal) | ⏳ Planificado |
@@ -100,6 +102,21 @@ universitarios.
   nodos internos que quedan con un solo hijo.
 - Visualización del árbol en SVG, estadísticas (claves, altura) y no se permiten
   claves repetidas.
+
+### Módulo de residuos múltiple (trie R-ario)
+
+- Variante del trie que ramifica por **grupos de r bits** (r = 2 → 4 hijos por
+  nodo). La clave se lee en residuos de 2 bits, de MSB a LSB.
+- Insertar, buscar y eliminar con animación paso a paso; la colisión de prefijo
+  se anima creando los nodos internos residuo a residuo.
+
+### Módulo de tablas de índices
+
+- **Área de datos** ordenada + **tabla índice** disperso (una entrada por
+  bloque). La búsqueda localiza el bloque por el índice y luego recorre el
+  bloque en los datos.
+- Modo **simple** y modo **multinivel** (un índice sobre el índice).
+- Cuenta de accesos en vivo y panel de complejidad por fases.
 
 ## Cómo ejecutarlo
 

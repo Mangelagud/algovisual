@@ -1,0 +1,282 @@
+/**
+ * indexTable.js (módulo UI) — Tablas de índices: simple (disperso) y multinivel.
+ */
+
+import { StepPlayer } from "../engine.js";
+import {
+  buildSparseIndex,
+  buildSecondLevel,
+  searchSimple,
+  searchMultilevel,
+} from "../algorithms/indexTable.js";
+
+export function renderIndexTable(container) {
+  let mode = "simple"; // "simple" | "multilevel"
+  let blockSize = 4;
+  let data = defaultData();
+  let index = buildSparseIndex(data, blockSize);
+  let lvl2 = buildSecondLevel(index, blockSize);
+
+  function defaultData() {
+    // 16 claves ordenadas.
+    return [2, 5, 8, 12, 15, 18, 22, 27, 30, 35, 40, 45, 50, 55, 60, 66];
+  }
+
+  container.innerHTML = `
+    <section class="panel">
+      <h2 id="it-titulo" tabindex="-1">Tablas de índices</h2>
+      <p>
+        Los datos están ordenados en un <strong>área de datos</strong>. Una
+        <strong>tabla índice</strong> (disperso: una entrada por bloque) acelera
+        la búsqueda: primero se localiza el bloque por el índice y luego se busca
+        dentro de él. El índice <strong>multinivel</strong> añade un índice sobre
+        el índice para reducir accesos.
+      </p>
+
+      <div class="tabs">
+        <button class="tab active" data-mode="simple">Índice simple (disperso)</button>
+        <button class="tab" data-mode="multilevel">Índice multinivel</button>
+      </div>
+
+      <div class="controls">
+        <label>Tamaño de bloque:
+          <input class="input" id="block-input" type="number" min="2" max="8" style="width:70px" value="4" />
+        </label>
+        <button class="btn secondary" id="rebuild">Reconstruir índices</button>
+        <button class="btn secondary" id="random-data">Datos aleatorios</button>
+      </div>
+
+      <div class="controls">
+        <label>Buscar clave:
+          <input class="input" id="key-input" type="number" style="width:90px" placeholder="valor" />
+        </label>
+        <button class="btn" id="search">Buscar</button>
+      </div>
+
+      <div class="stat-row">
+        <span class="stat">Datos: <strong id="stat-data">0</strong></span>
+        <span class="stat">Entradas índice: <strong id="stat-index">0</strong></span>
+        <span class="stat">Accesos última búsqueda: <strong id="stat-acc">—</strong></span>
+      </div>
+
+      <div class="index-layout" id="layout"></div>
+
+      <div class="controls">
+        <button class="btn" id="play">▶ Reproducir</button>
+        <button class="btn secondary" id="prev">⏮ Anterior</button>
+        <button class="btn secondary" id="next">Siguiente ⏭</button>
+        <label>Velocidad:
+          <select class="select" id="speed">
+            <option value="1200">Lenta</option>
+            <option value="700" selected>Normal</option>
+            <option value="300">Rápida</option>
+          </select>
+        </label>
+        <span class="hint" id="step-counter"></span>
+      </div>
+
+      <div class="status-bar" id="status">Elige una clave y pulsa Buscar.</div>
+    </section>
+
+    <div class="grid-2">
+      <section class="panel">
+        <h3 style="margin-top:0;">Registro de pasos</h3>
+        <div class="log" id="log"></div>
+      </section>
+      <section class="panel">
+        <h3 style="margin-top:0;">Accesos y complejidad</h3>
+        <div id="info"></div>
+      </section>
+    </div>
+  `;
+
+  const el = {
+    titulo: container.querySelector("#it-titulo"),
+    tabs: container.querySelectorAll(".tab"),
+    blockInput: container.querySelector("#block-input"),
+    rebuild: container.querySelector("#rebuild"),
+    randomData: container.querySelector("#random-data"),
+    keyInput: container.querySelector("#key-input"),
+    search: container.querySelector("#search"),
+    statData: container.querySelector("#stat-data"),
+    statIndex: container.querySelector("#stat-index"),
+    statAcc: container.querySelector("#stat-acc"),
+    layout: container.querySelector("#layout"),
+    play: container.querySelector("#play"),
+    prev: container.querySelector("#prev"),
+    next: container.querySelector("#next"),
+    speed: container.querySelector("#speed"),
+    counter: container.querySelector("#step-counter"),
+    status: container.querySelector("#status"),
+    log: container.querySelector("#log"),
+    info: container.querySelector("#info"),
+  };
+
+  // --- Render de las columnas (índice2 / índice1 / datos) ---
+  function render(step) {
+    el.layout.innerHTML = "";
+
+    if (mode === "multilevel") {
+      el.layout.appendChild(colIndex("Índice 2º nivel", lvl2, "index2", step));
+    }
+    el.layout.appendChild(colIndex("Índice 1er nivel", index, "index", step));
+    el.layout.appendChild(colData(step));
+  }
+
+  function colIndex(title, arr, area, step) {
+    const col = document.createElement("div");
+    col.className = "index-col";
+    col.innerHTML = `<h4>${title}</h4>`;
+    arr.forEach((e, i) => {
+      const cell = document.createElement("div");
+      cell.className = "index-cell";
+      if (step && step.area === area) {
+        if (step.found && step.idx === i) cell.classList.add("found");
+        else if (step.idx === i) cell.classList.add("probe");
+      }
+      cell.innerHTML = `<span class="ic-idx">[${i}]</span><span class="ic-key">${e.key}</span><span class="ic-ptr">→ ${e.pos}</span>`;
+      col.appendChild(cell);
+    });
+    return col;
+  }
+
+  function colData(step) {
+    const col = document.createElement("div");
+    col.className = "index-col";
+    col.innerHTML = `<h4>Área de datos</h4>`;
+    const grid = document.createElement("div");
+    grid.className = "index-data";
+    data.forEach((v, i) => {
+      const cell = document.createElement("div");
+      cell.className = "index-cell";
+      if (step && step.area === "data") {
+        if (step.found && step.idx === i) cell.classList.add("found");
+        else if (step.idx === i) cell.classList.add("probe");
+      }
+      cell.innerHTML = `<span class="ic-idx">[${i}]</span><span class="ic-key">${v}</span>`;
+      grid.appendChild(cell);
+    });
+    col.appendChild(grid);
+    return col;
+  }
+
+  function renderStats(acc) {
+    el.statData.textContent = data.length;
+    el.statIndex.textContent = index.length + (mode === "multilevel" ? ` (+${lvl2.length} en 2º)` : "");
+    if (acc !== undefined) el.statAcc.textContent = acc;
+  }
+
+  function renderInfo() {
+    const n = data.length, m = index.length;
+    if (mode === "simple") {
+      el.info.innerHTML = `
+        <p>Índice disperso: una entrada por bloque de ${blockSize}. La búsqueda
+        recorre el índice (${m} entradas) y luego el bloque (≤ ${blockSize} datos).</p>
+        <table class="complexity-table">
+          <tr><th>Fase</th><th>Accesos (peor)</th></tr>
+          <tr><td>Recorrer índice</td><td>${m}</td></tr>
+          <tr><td>Recorrer bloque</td><td>${blockSize}</td></tr>
+          <tr><td><strong>Total aprox.</strong></td><td><code>O(n/b + b)</code></td></tr>
+        </table>`;
+    } else {
+      el.info.innerHTML = `
+        <p>Índice multinivel: el 2º nivel (${lvl2.length} entradas) acota el bloque
+        del 1er nivel (${m} entradas), que acota el bloque de datos.</p>
+        <table class="complexity-table">
+          <tr><th>Fase</th><th>Accesos (peor)</th></tr>
+          <tr><td>Índice 2º nivel</td><td>${lvl2.length}</td></tr>
+          <tr><td>Bloque índice 1º</td><td>${blockSize}</td></tr>
+          <tr><td>Bloque de datos</td><td>${blockSize}</td></tr>
+          <tr><td><strong>Total aprox.</strong></td><td><code>O(log_b n)</code> por niveles</td></tr>
+        </table>`;
+    }
+  }
+
+  let steps = [];
+  const player = new StepPlayer({
+    onRender: (step, i, total) => {
+      render(step);
+      renderLog(steps, i);
+      el.status.textContent = step.message;
+      el.counter.textContent = `Paso ${i + 1} / ${total}`;
+      if (typeof step.accesses === "number") el.statAcc.textContent = step.accesses;
+      el.play.textContent = player.isPlaying() ? "⏸ Pausa" : "▶ Reproducir";
+    },
+    onFinish: () => { el.play.textContent = "▶ Reproducir"; },
+  });
+
+  function renderLog(steps, idx) {
+    el.log.innerHTML = steps
+      .map((s, i) => `<div class="log-entry ${i === idx ? "active" : ""}">${i}. ${escapeHtml(s.message)}</div>`)
+      .join("");
+    const active = el.log.querySelector(".log-entry.active");
+    if (active) el.log.scrollTop = active.offsetTop - el.log.offsetTop - el.log.clientHeight / 2;
+  }
+
+  function focusTitle() { el.titulo.focus({ preventScroll: true }); }
+
+  function doSearch() {
+    const t = parseInt(el.keyInput.value, 10);
+    if (Number.isNaN(t)) { el.status.textContent = "Ingresa una clave numérica."; return; }
+    const res = mode === "simple"
+      ? searchSimple(data, index, blockSize, t)
+      : searchMultilevel(data, index, lvl2, blockSize, t);
+    steps = res.steps;
+    renderStats(res.result.accesses);
+    player.load(steps);
+    focusTitle();
+    player.play();
+    el.play.textContent = "⏸ Pausa";
+  }
+
+  function rebuildIndices() {
+    const b = parseInt(el.blockInput.value, 10);
+    if (Number.isNaN(b) || b < 2 || b > 8) { el.status.textContent = "El tamaño de bloque debe estar entre 2 y 8."; return; }
+    blockSize = b;
+    index = buildSparseIndex(data, blockSize);
+    lvl2 = buildSecondLevel(index, blockSize);
+    steps = [];
+    player.pause();
+    el.counter.textContent = ""; el.log.innerHTML = "";
+    el.status.textContent = `Índices reconstruidos (bloque ${blockSize}).`;
+    renderStats("—"); renderInfo(); render(null);
+  }
+
+  // --- Eventos ---
+  el.tabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      el.tabs.forEach((t) => t.classList.remove("active"));
+      tab.classList.add("active");
+      mode = tab.dataset.mode;
+      steps = []; player.pause(); el.counter.textContent = ""; el.log.innerHTML = "";
+      renderStats("—"); renderInfo(); render(null);
+    });
+  });
+  el.rebuild.addEventListener("click", rebuildIndices);
+  el.randomData.addEventListener("click", () => {
+    // Generar datos ordenados aleatorios (crecientes, sin repetir).
+    const n = 12 + Math.floor(Math.random() * 8);
+    const set = new Set();
+    let v = Math.floor(Math.random() * 5);
+    while (set.size < n) { v += 1 + Math.floor(Math.random() * 6); set.add(v); }
+    data = [...set].sort((a, b) => a - b);
+    rebuildIndices();
+  });
+  el.search.addEventListener("click", doSearch);
+  el.keyInput.addEventListener("keydown", (e) => { if (e.key === "Enter") doSearch(); });
+  el.play.addEventListener("click", () => {
+    if (player.isPlaying()) { player.pause(); el.play.textContent = "▶ Reproducir"; }
+    else if (steps.length) { focusTitle(); player.play(); el.play.textContent = "⏸ Pausa"; }
+  });
+  el.next.addEventListener("click", () => player.next());
+  el.prev.addEventListener("click", () => player.prev());
+  el.speed.addEventListener("change", () => player.setSpeed(parseInt(el.speed.value, 10)));
+
+  // --- Init ---
+  renderStats("—"); renderInfo(); render(null);
+  return () => player.pause();
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}

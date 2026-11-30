@@ -9,12 +9,16 @@ import { renderHome } from "./modules/home.js";
 import { renderSequentialBinary } from "./modules/sequentialBinary.js";
 import { renderHashing } from "./modules/hashing.js";
 import { renderDigitalTrees } from "./modules/digitalTrees.js";
+import { renderMultiResidue } from "./modules/multiResidue.js";
+import { renderIndexTable } from "./modules/indexTable.js";
 
 const modules = {
   home: renderHome,
   "sequential-binary": renderSequentialBinary,
   hashing: renderHashing,
   "digital-trees": renderDigitalTrees,
+  "multi-residue": renderMultiResidue,
+  "index-table": renderIndexTable,
 };
 
 const root = document.getElementById("app-root");
