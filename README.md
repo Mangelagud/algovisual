@@ -13,7 +13,7 @@ universitarios.
 | 1. Búsqueda | Árboles digitales (DST y trie por residuos) | ✅ Disponible |
 | 1. Búsqueda | Residuos múltiple (trie R-ario) | ✅ Disponible |
 | 1. Búsqueda | Tablas de índices (simple y multinivel) | ✅ Disponible |
-| 1. Búsqueda | Métodos elementales (rejilla, árboles 2D) | ⏳ Planificado |
+| 1. Búsqueda | Métodos elementales: rejilla y árboles 2D | ✅ Disponible |
 | 1. Búsqueda | Índices para archivos | ⏳ Planificado |
 | 2. Grafos | Definiciones, recorridos, representaciones | ⏳ Planificado |
 | 2. Grafos | Árboles de expansión (Prim, Kruskal) | ⏳ Planificado |
@@ -117,6 +117,16 @@ universitarios.
   bloque en los datos.
 - Modo **simple** y modo **multinivel** (un índice sobre el índice).
 - Cuenta de accesos en vivo y panel de complejidad por fases.
+
+### Módulos espaciales (métodos elementales)
+
+- **Método de la rejilla**: el plano 16×16 se divide en una cuadrícula de celdas
+  (lado configurable). Cada punto (x, y) cae en su celda; la búsqueda revisa
+  solo esa celda. Visualización del plano con la celda activa resaltada.
+- **Árboles 2D (k-d tree, k=2)**: árbol que alterna el eje de comparación por
+  nivel (X en pares, Y en impares). Se muestran el plano con las líneas de
+  partición y el árbol binario; insertar, buscar y eliminar (el borrado reinserta
+  el subárbol para conservar la estructura).
 
 ## Cómo ejecutarlo
 

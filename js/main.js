@@ -11,6 +11,8 @@ import { renderHashing } from "./modules/hashing.js";
 import { renderDigitalTrees } from "./modules/digitalTrees.js";
 import { renderMultiResidue } from "./modules/multiResidue.js";
 import { renderIndexTable } from "./modules/indexTable.js";
+import { renderGrid } from "./modules/grid.js";
+import { renderKdTree } from "./modules/kdtree.js";
 
 const modules = {
   home: renderHome,
@@ -19,6 +21,8 @@ const modules = {
   "digital-trees": renderDigitalTrees,
   "multi-residue": renderMultiResidue,
   "index-table": renderIndexTable,
+  grid: renderGrid,
+  kdtree: renderKdTree,
 };
 
 const root = document.getElementById("app-root");
