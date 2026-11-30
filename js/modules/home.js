@@ -41,15 +41,11 @@ export function renderHome(container) {
           <button class="btn" data-goto="index-table">Abrir módulo →</button>
         </div>
         <div class="panel" style="margin:0;">
-          <h3 style="margin-top:0;">Método de la rejilla</h3>
-          <p>Puntos 2D en una cuadrícula: cada punto cae en su celda y la búsqueda revisa solo esa celda.</p>
-          <button class="btn" data-goto="grid">Abrir módulo →</button>
+          <h3 style="margin-top:0;">Árbol de Huffman</h3>
+          <p>Construcción animada del código de Huffman desde un texto o frecuencias, con tabla de códigos y ahorro de bits.</p>
+          <button class="btn" data-goto="huffman">Abrir módulo →</button>
         </div>
-        <div class="panel" style="margin:0;">
-          <h3 style="margin-top:0;">Árboles 2D (k-d tree)</h3>
-          <p>Árbol que alterna el eje de comparación (X, Y) por nivel, con el plano y sus particiones.</p>
-          <button class="btn" data-goto="kdtree">Abrir módulo →</button>
-        </div>
+
         <div class="panel" style="margin:0; opacity:0.6;">
           <h3 style="margin-top:0;">Grafos</h3>
           <p>Grafos y árboles editables, recorridos y más. En construcción.</p>

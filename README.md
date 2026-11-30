@@ -13,7 +13,7 @@ universitarios.
 | 1. Búsqueda | Árboles digitales (DST y trie por residuos) | ✅ Disponible |
 | 1. Búsqueda | Residuos múltiple (trie R-ario) | ✅ Disponible |
 | 1. Búsqueda | Tablas de índices (simple y multinivel) | ✅ Disponible |
-| 1. Búsqueda | Métodos elementales: rejilla y árboles 2D | ✅ Disponible |
+| Extra | Árbol de Huffman (codificación) | ✅ Disponible |
 | 1. Búsqueda | Índices para archivos | ⏳ Planificado |
 | 2. Grafos | Definiciones, recorridos, representaciones | ⏳ Planificado |
 | 2. Grafos | Árboles de expansión (Prim, Kruskal) | ⏳ Planificado |
@@ -118,15 +118,14 @@ universitarios.
 - Modo **simple** y modo **multinivel** (un índice sobre el índice).
 - Cuenta de accesos en vivo y panel de complejidad por fases.
 
-### Módulos espaciales (métodos elementales)
+### Módulo de Huffman (extra)
 
-- **Método de la rejilla**: el plano 16×16 se divide en una cuadrícula de celdas
-  (lado configurable). Cada punto (x, y) cae en su celda; la búsqueda revisa
-  solo esa celda. Visualización del plano con la celda activa resaltada.
-- **Árboles 2D (k-d tree, k=2)**: árbol que alterna el eje de comparación por
-  nivel (X en pares, Y en impares). Se muestran el plano con las líneas de
-  partición y el árbol binario; insertar, buscar y eliminar (el borrado reinserta
-  el subárbol para conservar la estructura).
+- Construye el **árbol de Huffman** a partir de un texto (se calculan las
+  frecuencias) o de caracteres con frecuencias editables.
+- Anima la construcción: en cada paso se fusionan los dos nodos de menor
+  frecuencia hasta formar la raíz.
+- Muestra la **tabla de códigos** (0 = izquierda, 1 = derecha) y la comparación
+  de tamaño frente a un código de longitud fija.
 
 ## Cómo ejecutarlo
 

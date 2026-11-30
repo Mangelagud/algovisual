@@ -377,17 +377,12 @@ label { color: var(--text-dim); font-size: 0.85rem; }
 .index-cell.block { border-color: var(--accent); }
 .index-data { display: flex; flex-direction: column; gap: 0.3rem; }
 
-/* ---- Métodos espaciales (plano 2D) ---- */
-.plane-viz { background: #0a0e17; border: 1px solid var(--border); border-radius: var(--radius); margin: 1rem 0; overflow: auto; }
-.plane-viz svg { display: block; margin: 0 auto; }
-.grid-line { stroke: #1e2838; stroke-width: 1; }
-.grid-cell-active { fill: rgba(255,176,32,0.12); stroke: var(--compare); stroke-width: 2; }
-.grid-cell-found { fill: rgba(55,208,138,0.15); stroke: var(--found); stroke-width: 2; }
-.axis-label { fill: var(--text-dim); font-family: var(--mono); font-size: 10px; }
-.pt { fill: var(--accent); stroke: #06101f; stroke-width: 1; }
-.pt.query { fill: var(--compare); stroke: #06101f; }
-.pt.found { fill: var(--found); }
-.pt.deleting { fill: var(--bad); }
-.pt-label { fill: var(--text); font-family: var(--mono); font-size: 9px; text-anchor: middle; }
-.kd-split-x { stroke: var(--accent-2); stroke-width: 1; stroke-dasharray: 2 2; opacity: 0.5; }
-.kd-split-y { stroke: var(--accent); stroke-width: 1; stroke-dasharray: 2 2; opacity: 0.5; }
+/* ---- Huffman ---- */
+.huff-forest { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end; }
+.codes-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+.codes-table th, .codes-table td { border: 1px solid var(--border); padding: 0.4rem 0.6rem; text-align: center; }
+.codes-table th { background: var(--surface-2); color: var(--accent); }
+.codes-table .code { font-family: var(--mono); color: var(--warn); }
+.tree-node.picked circle { stroke: var(--compare); fill: rgba(255,176,32,0.18); }
+.tree-node.merged circle { stroke: var(--accent-2); fill: rgba(124,92,255,0.18); }
+.huff-leaf text { font-size: 12px; }
